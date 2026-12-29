@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Foundation
+import MetalKit
 import SoundAnalysis
 import Testing
 import Workshop
@@ -159,10 +160,14 @@ import Workshop
         let file = mine.root.appending(path: "Mine.workorder")
         a.save(to: file)
         let theirs = try PretendMac(apps: ["Other", "Else"], sounds: 25), b = theirs.bench(); await b.open()
+        // On another Mac the sender's apps are not there.
+        let away = mine.root.appending(path: "Away")
+        try FileManager.default.moveItem(at: mine.apps, to: away)
         b.take([file], at: nil)
         #expect(await until { b.groove == a.groove })
         #expect(b.kit.parts.allSatisfy { $0?.path.contains(theirs.root.lastPathComponent) == true })
         #expect(b.notice?.text.contains("replaced") == true)
+        try FileManager.default.moveItem(at: away, to: mine.apps)
         a.newGroove(); a.take([file], at: nil)
         #expect(await until { a.groove == b.groove })
         try Data("nonsense".utf8).write(to: file)
@@ -339,6 +344,118 @@ import Workshop
             try await Task.sleep(for: .milliseconds(150))
             for (k, was) in zip([13, 18, 24], kept) { #expect(b.sound(k)?.ratio == was?.ratio); #expect(b.sound(k)?.cam.marks == was?.cam.marks) }
         }
+    }
+
+    private func loose(_ mac: PretendMac, _ name: String = "loose", tone: Float = 0.05) throws -> URL {
+        let f = mac.root.appending(path: "\(name).wav")
+        try Exporter.write(left: (0..<9000).map { sin(Float($0) * tone) }, right: .init(repeating: 0, count: 9000), to: f)
+        return f
+    }
+
+    @Test func aBadFileDoesNotCancelAGoodOne() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        let good = mac.root.appending(path: "good.workorder"), bad = mac.root.appending(path: "bad.workorder")
+        b.save(to: good); try Data("x".utf8).write(to: bad)
+        let groove = b.groove
+        b.newGroove()
+        b.take([good], at: nil); b.take([bad], at: nil)
+        #expect(await until { b.groove == groove })
+    }
+
+    @Test func anEmptyFolderDoesNotCancelAnApp() async throws {
+        let mac = try PretendMac(), big = try PretendMac(apps: ["Big"], sounds: 60), b = mac.bench(); await b.open()
+        let empty = mac.root.appending(path: "Empty")
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        b.take([big.apps.appending(path: "Big.app")], at: nil); b.take([empty], at: nil)
+        #expect(await until(8) { b.scope?.name == "Big" })
+    }
+
+    @Test func aDroppedSoundComesBackWithItsWorkOrder() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        b.take([try loose(mac)], at: 17)
+        #expect(await until { b.kit.parts[17]?.name == "loose" })
+        let file = mac.root.appending(path: "own.workorder"), saved = b.kit.parts
+        b.save(to: file); b.newParts()
+        // Not on the bench any more, so it has to be found where it was.
+        b.toggleKept(17); b.swap(17)
+        #expect(await until { b.kit.parts[17]?.name != "loose" })
+        b.openWorkOrder(file)
+        #expect(await until { b.kit.parts == saved })
+        #expect(b.notice?.isProblem == false)
+    }
+
+    @Test func playOnlyALooseSoundSaysWhyNot() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        b.take([try loose(mac)], at: 17)
+        #expect(await until { b.kit.parts[17]?.name == "loose" && b.sound(17) != nil })
+        try await Task.sleep(for: .milliseconds(200)); b.say(nil, for: nil)
+        let was = b.kit
+        b.newParts(); b.use(only: b.kit.parts[17]!.source)
+        #expect(b.notice != nil)
+        #expect(await until { b.kit != was })   // and New Sounds still goes ahead
+        #expect(b.scope == nil)
+    }
+
+    @Test func newcomersStayWhenNewSoundsWereOnTheirWay() async throws {
+        let mac = try PretendMac(sounds: 60), a = mac.bench(); await a.open()
+        a.rememberNow(); try await Task.sleep(for: .milliseconds(500))
+        try mac.install("Delta", sounds: 6, seed: 40)
+        let b = mac.bench(); await b.open()
+        func here() -> Int { b.kit.parts.filter { $0?.source.name == "Delta" }.count }
+        b.newParts(); b.tryNewcomers()
+        #expect(here() == 6)
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(here() == 6)
+    }
+
+    @Test func aStandInComesFromTheAppBeingPlayed() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        let beta = try #require(b.library.shelves.first { $0.source.name == "Beta" }).source
+        b.use(only: beta); #expect(await until { b.scope == beta }); try await Task.sleep(for: .milliseconds(300))
+        for i in 0..<3 {
+            let p = b.library.pool(beta)[i * 3]
+            try FileManager.default.removeItem(atPath: p.path); b.mount(p, on: 11 + i)
+            try await Task.sleep(for: .milliseconds(400))
+        }
+        #expect(b.kit.parts.allSatisfy { $0?.source == beta })
+    }
+
+    @Test func clearingTheGrooveKeepsMutes() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        b.toggleMute(.ticks); b.clearGroove()
+        #expect(b.groove.isMuted(.ticks)); #expect(b.groove.isEmpty)
+    }
+
+    @Test func aKeptSoundThatIsGoneAtLaunchIsMentioned() async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open()
+        let f = try loose(mac); a.take([f], at: 17)
+        #expect(await until { a.kit.parts[17]?.name == "loose" })
+        a.rememberNow(); try await Task.sleep(for: .milliseconds(500))
+        try FileManager.default.removeItem(at: f)
+        let b = mac.bench(); await b.open()
+        #expect(await until { b.notice?.isProblem == true })
+        #expect(b.kit.parts[17] != nil)
+    }
+
+    @Test func severalSoundsDroppedAtOnceAllLand() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        let bad = mac.root.appending(path: "bad.wav"); try Data("x".utf8).write(to: bad)
+        let was = b.kit
+        b.take([try loose(mac, "one"), try loose(mac, "two", tone: 0.2), bad], at: 17)
+        #expect(await until { b.notice?.text.contains("2 of 3") == true })
+        #expect(b.kit.parts[17]?.name == "one"); #expect(b.kit.parts.contains { $0?.name == "two" })
+        b.performUndo(); #expect(b.kit == was)
+    }
+
+    @Test func onlyCopiesCarryPunchMarks() async throws {
+        let mac = try PretendMac(apps: ["Few"], sounds: 3), b = mac.bench(); await b.open()
+        let first = try #require((0..<keyCount).first { b.kit.copy($0) == 0 })
+        b.toggleKept(first)
+        let bed = try #require(BedRenderer(stage: b.stage, view: MTKView()))
+        #expect(await until { (0..<keyCount).allSatisfy { b.stage.parts[$0].hasCam } })
+        let discs = bed.build(at: AudioEngine.now + 60).filter { $0.kind == 3 }
+        #expect(discs.map { Int($0.kept) } == (0..<keyCount).map(b.kit.copy))
+        #expect(discs.contains { $0.kept > 0 })
     }
 
     @Test func aWorkOrderWinsOverNewSoundsStillOnTheirWay() async throws {

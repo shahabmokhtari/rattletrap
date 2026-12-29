@@ -281,7 +281,7 @@ private struct Whereabouts: View {
         return others.isEmpty ? "Only \(s.name)" : "\(s.name) and \(others.count) \(areKept ? "kept" : others.count == 1 ? "other" : "others")"
     }
     private var newcomerLine: String? {
-        let n = bench.library.newcomers
+        let n = bench.newcomers
         guard let first = n.first else { return nil }
         let places = Set(n.map(\.source)).count
         return "Try \(n.count) new \(n.count == 1 ? "sound" : "sounds") from \(places == 1 ? first.source.name : "\(places) places")"

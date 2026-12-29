@@ -133,7 +133,7 @@ import Workshop
         return Instance(pos: SIMD2(x + ring, top + tall / 2), radius: tall / 2, kind: 4, color: .zero, grooves: SIMD4(0, 0, 0, dt > 0 ? exp(-dt * 8) : 0))
     }
 
-    private func build(at t: Double) -> [Instance] {
+    func build(at t: Double) -> [Instance] {
         var out: [Instance] = []
         out.reserveCapacity(Self.maxInstances)
         let calm = Comfort.isCalm
@@ -145,7 +145,7 @@ import Workshop
             let p = stage.parts[k], dt = Float(t - p.struckAt)
             let struck = dt >= 0 && dt < 3 ? (0.4 + 0.6 * p.strength) * exp(-max(0, dt - 0.14) * 7) : 0
             let rim: Float = stage.isPlacing && stage.hover == .well(k) ? 1 : struck
-            out.append(Instance(pos: v(layout.well(k)), radius: R, kind: 0, color: .zero, grooves: SIMD4(0, 0, 0, rim), hover: stage.hover == .well(k) ? 1 : 0, kept: Float(stage.cams[k].marks)))
+            out.append(Instance(pos: v(layout.well(k)), radius: R, kind: 0, color: .zero, grooves: SIMD4(0, 0, 0, rim), hover: stage.hover == .well(k) ? 1 : 0, kept: stage.parts[k].kept ? 1 : 0))
         }
         for l in 0..<5 {
             for s in 0..<Groove.steps {
@@ -215,7 +215,7 @@ import Workshop
             if !calm { rot = stage.angle(p, at: t) }
             out.append(Instance(pos: pos - SIMD2(0, raised), radius: R, kind: 3, color: color, rot: rot, lift: lift, wobble: wobble, slice: Float(p.slice),
                                 grooves: SIMD4(g[0], g[1], g[2], flash), alpha: stage.isPlacing && stage.hover != .well(k) ? alpha * 0.4 : alpha, zoom: zoom,
-                                hover: stage.hover == .well(k) ? 1 : 0, kept: p.kept ? 1 : 0))
+                                hover: stage.hover == .well(k) ? 1 : 0, kept: Float(stage.cams[k].marks)))
         }
         for k in 0..<keyCount where stage.parts[k].kept && stage.parts[k].hasCam { out.append(Instance(pos: v(layout.well(k)), radius: R, kind: 5, color: .zero)) }
         return out
