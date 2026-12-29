@@ -8,8 +8,8 @@ public struct Cam: Sendable, Equatable {
     public var radius: [Float]
     /// Low, mid and high energy, 0...1 each, cut as grooves into the face.
     public var grooves: [Float]
-    /// Diameter compared with a full disc. A higher copy of the same sound is a smaller disc.
-    public var size: Float = 1
+    /// Punch marks in the face. A second copy of a sound carries one, a third carries two.
+    public var marks = 0
 
     public init(radius: [Float], grooves: [Float]) { self.radius = radius; self.grooves = grooves }
     public static let blank = Cam(radius: .init(repeating: 0, count: steps), grooves: [0, 0, 0])
@@ -113,7 +113,8 @@ public enum Machinist {
         level(&x, for: family)
         guard x.contains(where: { abs($0) > 1e-4 }), x.allSatisfy(\.isFinite) else { return nil }
         var cam = Cam.cut(from: x)
-        cam.size = max(0.6, pow(0.91, Float(copy)))
+        // As loud as the first, so as large as the first: size already means loudness.
+        cam.marks = copy
         return Machined(samples: x, cam: cam, ratio: ratio)
     }
 

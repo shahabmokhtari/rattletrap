@@ -119,7 +119,7 @@ struct Catalogue: View {
 
     /// Rows sink away at the bottom, so that a half one never looks like a mistake.
     private static var fade: some View {
-        VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28) }
+        VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 46) }
     }
 
     private func results(_ parts: [Part]) -> some View {

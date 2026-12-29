@@ -79,11 +79,19 @@ extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemain
         return w
     }
 
+    private static func roomForNotes(_ screen: NSScreen?) -> CGFloat {
+        #if HARNESS
+        if let h = ProcessInfo.processInfo.environment["PM_ROOM"].flatMap(Double.init) { return h }
+        #endif
+        return (screen?.visibleFrame.height ?? 800) - 40
+    }
     private func showNotes() {
         if notes?.isVisible != true {
-            let w = Self.plate(ServiceNotes(example: bench.example), title: "Service Notes", id: "notes", style: [])
+            let sheet = ServiceNotes(example: bench.example), size = NSHostingView(rootView: sheet).fittingSize
+            let w = Self.plate(ScrollView { sheet }.scrollBounceBehavior(.basedOnSize).ignoresSafeArea(), title: "Service Notes", id: "notes", style: [])
             w.isMovableByWindowBackground = true
-            w.setContentSize(NSHostingView(rootView: ServiceNotes(example: bench.example)).fittingSize)
+            // On a small display the sheet scrolls.
+            w.setContentSize(NSSize(width: size.width, height: min(size.height, Self.roomForNotes((window?.screen ?? .main)))))
             if let old = notes { w.setFrameOrigin(old.frame.origin) } else { w.center() }
             notes = w
         }
@@ -138,7 +146,7 @@ struct ServiceNotes: View {
                 if let example { Specimen(example: example) }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Service notes").font(.stamped(30))
-                    Text("Every disc is a sound that was already on this Mac, inside an app or the system. Its outline is the sound: one turn is one play, and the further out the edge, the louder it is.")
+                    Text("Every disc is a sound that was already on this Mac, inside an app or the system. Its outline is the sound: one turn is one play, and the further out the edge, the louder it is. Punch marks number the copies of one sound.")
                         .font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -160,7 +168,7 @@ struct ServiceNotes: View {
             .font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Color.ink)
-        .padding(.horizontal, 32).padding(.top, 20).padding(.bottom, 32).frame(width: 580, alignment: .leading)
+        .padding(.horizontal, 32).padding(.top, 36).padding(.bottom, 32).frame(width: 580, alignment: .leading)
         .background(Color.bed.ignoresSafeArea())
     }
 

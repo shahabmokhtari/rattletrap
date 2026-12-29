@@ -145,7 +145,7 @@ import Workshop
             let p = stage.parts[k], dt = Float(t - p.struckAt)
             let struck = dt >= 0 && dt < 3 ? (0.4 + 0.6 * p.strength) * exp(-max(0, dt - 0.14) * 7) : 0
             let rim: Float = stage.isPlacing && stage.hover == .well(k) ? 1 : struck
-            out.append(Instance(pos: v(layout.well(k)), radius: R, kind: 0, color: .zero, grooves: SIMD4(0, 0, 0, rim), hover: stage.hover == .well(k) ? 1 : 0, kept: p.kept ? 1 : 0))
+            out.append(Instance(pos: v(layout.well(k)), radius: R, kind: 0, color: .zero, grooves: SIMD4(0, 0, 0, rim), hover: stage.hover == .well(k) ? 1 : 0, kept: Float(stage.cams[k].marks)))
         }
         for l in 0..<5 {
             for s in 0..<Groove.steps {
@@ -192,7 +192,7 @@ import Workshop
             var zoom: Float = 1, alpha: Float = 1, lift: Float = 0, wobble: Float = 0, raised: Float = 0
             if toGo > 0, !calm {
                 let f = Float(toGo / drop)
-                zoom = 1 + 0.55 * f * (2 - f) * f; lift = f; alpha = min(1, (1 - f) * 7)   // metal is never glass: the old disc is gone by now
+                zoom = 1 + 0.26 * f * (2 - f) * f; lift = f; alpha = min(1, (1 - f) * 14)   // metal is never glass: the old disc is gone by now
             } else if !calm {
                 let s = Float(-toGo)
                 lift = exp(-s * 11) * abs(sin(s * 17)) * 0.35

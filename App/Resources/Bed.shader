@@ -180,6 +180,14 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
     c = mix(c, lipLit, smoothstep(bore + 0.036, bore + 0.018, r));
     // The screw turns with the part; its slot is the index mark.
     float2 q = float2(p.x * turn.x + p.y * turn.y, -p.x * turn.y + p.y * turn.x);
+    // Punch marks tell copies of one sound apart, like the numbers struck into a set of keys.
+    for (int k = 0; k < int(n.kept); k++) {
+        float at = 0.62 + 0.42 * k;
+        float2 m = q / zoom - 0.262 * float2(sin(at), -cos(at));
+        float hole = length(m), w = aa / zoom;
+        c = mix(c, c * 1.5 + 0.10, smoothstep(0.044 + w, 0.044 - w, length(m + L * 0.010)) * 0.8);
+        c = mix(c, n.color.rgb * 0.10, smoothstep(0.034 + w, 0.034 - w, hole));
+    }
     float3 screw = float3(1) * (0.055 + 0.36 * pow(abs(cos(th + 0.98)), 14.0));
     screw *= 1 - 0.92 * smoothstep(0.022, 0.012, abs(q.x));
     screw = mix(float3(0.004), screw, smoothstep(bore - 0.010, bore - 0.028, r));

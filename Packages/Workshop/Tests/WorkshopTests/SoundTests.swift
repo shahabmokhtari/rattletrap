@@ -87,14 +87,14 @@ import Testing
         }
     }
 
-    @Test func copiesOfOneSoundDifferInPitchAndSize() throws {
+    @Test func copiesOfOneSoundDifferInPitchAndMarks() throws {
         let d = try TempDir(); defer { d.remove() }
         let p = try d.part("only", tone(900, seconds: 0.3, decay: 14))
         var kit = Kit(); for k in 10..<14 { kit.parts[k] = p }
         #expect((10..<14).map(kit.copy) == [0, 1, 2, 3])
         #expect(kit.copy(20) == 0)
         let m = try (10..<14).map { try #require(Machinist.machine(p, forKey: $0, copy: kit.copy($0))) }
-        for (a, b) in zip(m, m.dropFirst()) { #expect(b.ratio > a.ratio * 1.1); #expect(b.cam.size < a.cam.size) }
+        for (a, b) in zip(m, m.dropFirst()) { #expect(b.ratio > a.ratio * 1.1); #expect(b.cam.marks == a.cam.marks + 1) }
     }
 
     @Test func camShowsTheSound() throws {

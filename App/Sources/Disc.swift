@@ -27,8 +27,12 @@ struct Disc: View {
     }
 
     var body: some View {
-        let lit = metal.mix(with: .white, by: 0.42), dim = metal.mix(with: .black, by: 0.18)
-        let turned = AngularGradient(colors: [dim, lit, metal, dim, lit, metal, dim], center: .center, angle: .degrees(-60))
+        // The same two wedges of light as on the bench, one broad and one narrow, on dark metal.
+        let lit = metal.mix(with: .white, by: 0.55), dim = metal.mix(with: .black, by: 0.34), thin = metal.mix(with: .white, by: 0.12)
+        let half: [(Color, Double)] = [(lit, 0), (metal, 0.035), (dim, 0.085), (dim, 0.155), (thin, 0.183), (dim, 0.21), (dim, 0.415), (metal, 0.465)]
+        let stops = half.map { Gradient.Stop(color: $0.0, location: $0.1) } + half.map { Gradient.Stop(color: $0.0, location: $0.1 + 0.5) } + [.init(color: lit, location: 1)]
+        let turned = AngularGradient(gradient: Gradient(stops: stops), center: .center, angle: .degrees(-56))
+        let steel = AngularGradient(colors: [Color(white: 0.75), Color(white: 0.25), Color(white: 0.75), Color(white: 0.25), Color(white: 0.75)], center: .center, angle: .degrees(-56))
         GeometryReader { g in
             let w = g.size.width, middle = CGPoint(x: w / 2, y: g.size.height / 2)
             if w < 50 { Outline(cam: cam).fill(turned) } else {
@@ -39,8 +43,11 @@ struct Disc: View {
                     .mask { Outline(cam: cam) }
             }
             Outline(cam: cam).stroke(metal.mix(with: .black, by: 0.35), lineWidth: 0.5)
-            Circle().fill(Color(white: 0.16)).frame(width: w * 0.13, height: w * 0.13).position(middle)
-            if w >= 50 { Capsule().fill(Color(white: 0.62)).frame(width: w * 0.09, height: w * 0.022).rotationEffect(.degrees(-38)).position(middle) }
+            Circle().fill(Color(white: 0.10)).frame(width: w * 0.13, height: w * 0.13).position(middle)
+            if w >= 50 {
+                Circle().fill(steel).frame(width: w * 0.105, height: w * 0.105).position(middle)
+                Rectangle().fill(Color(white: 0.04)).frame(width: w * 0.022, height: w * 0.105).position(middle)
+            }
         }
         .accessibilityHidden(true)
     }

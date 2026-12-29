@@ -35,7 +35,16 @@ import Workshop
     private(set) var isRunning = false
     private(set) var isRecording = false
     /// The key whose part the nameplate describes.
-    private(set) var shown: Int?
+    private(set) var shown: Int? { didSet { engrave() } }
+    /// What the nameplate says about a key. A sound that is replaced keeps its name until the new disc has landed.
+    struct Plate: Equatable { var key: Int; var part: Part; var ratio: Double?; var copy: Int }
+    private(set) var plate: Plate?
+    private func engrave(landed: Bool = false) {
+        guard let k = shown, let p = kit.parts[k] else { if plate != nil { plate = nil }; return }
+        if !landed, let plate, plate.key == k, plate.part != p { return }
+        let new = Plate(key: k, part: p, ratio: sound(k)?.ratio, copy: kit.copy(k))
+        if new != plate { plate = new }
+    }
     private(set) var hasPlayed = false
     private(set) var hasRun = false
     private(set) var notice: Notice?
@@ -51,6 +60,8 @@ import Workshop
     @ObservationIgnored private var isTrying = false
     /// Something was just recorded, and may not have been meant.
     private(set) var hasTake = false
+    /// How much had been played when the last set of new sounds came in, while going back is still on the mind.
+    private var newSetAt: Int?
     /// The key played by the peg under the pointer.
     var pointed: Int?
     /// The row whose name is under the pointer.
@@ -60,6 +71,7 @@ import Workshop
     var hint: String? {
         if isRecording { return "What you play goes into the groove" }
         if hasTake, held == nil, !isCatalogueOpen { return "Command-Z takes back what you recorded" }
+        if let n = newSetAt, practice < n + 8, practice < 121 { return "Command-Z brings the last sounds back" }
         return switch practice {
         case 0: "Every disc is one sound"
         case 1...12: "One turn is the whole sound. Wide is loud."
@@ -211,6 +223,7 @@ import Workshop
         audio.mixer.strike(key, velocity: velocity, record: isRecording && isRunning)
         lastHand = AudioEngine.now
         shown = key; isShownByHand = true; pointed = nil
+        engrave(landed: sound(key) != nil)
         if notice?.isProblem == false { say(nil, for: nil) }
         if !hasPlayed { hasPlayed = true }
         practice += 1
@@ -301,6 +314,7 @@ import Workshop
                 var next = state; next.kit = kit
                 let old = commit(next)
                 registerUndo(from: old, named: "New Sounds")
+                newSetAt = practice
                 await fit(next, over: old, style: .swap)
                 #if HARNESS
                 Harness.log("new sounds after \(Int((AudioEngine.now - asked) * 1000)) ms")
@@ -543,7 +557,7 @@ import Workshop
     }
 
     private func registerUndo(from old: State, named name: String) {
-        isTakeOpen = false; hasTake = false
+        isTakeOpen = false; hasTake = false; newSetAt = nil
         // Before the first sound there is nothing to go back to.
         guard !old.kit.isEmpty else { return }
         let isNew = !undo.isUndoing && !undo.isRedoing
@@ -614,11 +628,14 @@ import Workshop
                 await replaceMissing(from: next.kit)
             }
             if style == .firstDrop { ring(landed) }
+            if let k = shown, landed.contains(k), stage.landing(k) > AudioEngine.now {
+                Task { try? await Task.sleep(for: .seconds(stage.landing(k) - AudioEngine.now)); engrave(landed: true) }
+            }
             trimCache()
         }
         stage.sync(state)
         if !audio.isRunning { audio.mixer.pump() }
-        if let s = shown, state.kit.parts[s] == nil { shown = nil }
+        if let s = shown, state.kit.parts[s] == nil { shown = nil } else if changed.isEmpty || shown.map({ stage.landing($0) <= AudioEngine.now }) == true { engrave(landed: true) }
         rememberSoon()
     }
 
@@ -647,10 +664,12 @@ import Workshop
     struct Example { var cam: Cam; var family: Family; var name: String }
     /// The tone that starts most suddenly, where the step in the outline is easiest to see.
     var example: Example? {
-        func step(_ k: Int) -> Float { (stage.cams[k].radius.first ?? 0) - (stage.cams[k].radius.last ?? 0) - ((kit.parts[k]?.title.count ?? 0) > 18 ? 1 : 0) }
-        let key = Family.tones.keyRange.max { step($0) < step($1) } ?? 0
-        guard let p = kit.parts[key] else { return nil }
-        var cam = stage.cams[key]; cam.size = 1
+        // Right after launch nothing may have been cut yet. Help never shows a blank, so one is cut on the spot.
+        var cams = Dictionary(uniqueKeysWithValues: Family.tones.keyRange.compactMap { k in sound(k).map { (k, $0.cam) } })
+        if cams.isEmpty, let k = Family.tones.keyRange.first(where: { kit.parts[$0] != nil }), let m = Machinist.machine(kit.parts[k]!, forKey: k) { cams[k] = m.cam }
+        func step(_ k: Int) -> Float { (cams[k]!.radius.first ?? 0) - (cams[k]!.radius.last ?? 0) - ((kit.parts[k]?.title.count ?? 0) > 18 ? 1 : 0) }
+        guard let key = cams.keys.max(by: { (step($0), $1) < (step($1), $0) }), let p = kit.parts[key] else { return nil }
+        var cam = cams[key]!; cam.marks = 0
         return Example(cam: cam, family: .of(key: key), name: p.title)
     }
 

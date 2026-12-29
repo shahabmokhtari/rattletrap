@@ -16,6 +16,16 @@ import Testing
         #expect(KitBuilder.build(from: fakePool(n), seed: 1).parts.allSatisfy { $0 != nil })
     }
 
+    @Test func newSoundsAreAllNew() {
+        let pool = fakePool(600)
+        var kit = KitBuilder.build(from: pool, seed: 1)
+        for s in 2..<30 {
+            let next = KitBuilder.build(from: pool, seed: UInt64(s), keeping: kit)
+            #expect(!zip(next.parts, kit.parts).contains { $0?.path == $1?.path })
+            kit = next
+        }
+    }
+
     @Test func emptyPoolGivesEmptyKit() { #expect(KitBuilder.build(from: [], seed: 1).isEmpty) }
 
     @Test func keepsWhatYouKeep() {

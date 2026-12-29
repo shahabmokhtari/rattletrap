@@ -337,7 +337,7 @@ import Workshop
             b.newParts()
             #expect(await until { b.kit != before })
             try await Task.sleep(for: .milliseconds(150))
-            for (k, was) in zip([13, 18, 24], kept) { #expect(b.sound(k)?.ratio == was?.ratio); #expect(b.sound(k)?.cam.size == was?.cam.size) }
+            for (k, was) in zip([13, 18, 24], kept) { #expect(b.sound(k)?.ratio == was?.ratio); #expect(b.sound(k)?.cam.marks == was?.cam.marks) }
         }
     }
 

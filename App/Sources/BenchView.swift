@@ -164,8 +164,8 @@ struct Nameplate: View {
         if lib.phase == .looking { return Words(title: "Looking for sounds", line: lib.passing.map { "“\($0.title)” was inside \($0.source.name). Nothing leaves this Mac." } ?? "Every app on this Mac may have some. Nothing leaves it.", icon: lib.passing?.source) }
         if let n = bench.notice { return Words(title: n.title, line: n.line, isProblem: n.isProblem) }
         if let held = bench.held { return Words(title: held.title, line: "Press the key it should live on. It is trimmed to suit the row. Escape puts it back.", short: "Press the key it should live on.", icon: held.source) }
-        if let k = bench.shown, let p = bench.kit.parts[k] {
-            return Words(title: p.title, line: describe(p, key: k), icon: p.source, key: k)
+        if let p = bench.plate {
+            return Words(title: p.part.title, line: describe(p), icon: p.part.source, key: p.key)
         }
         if !bench.isReady { return Words(title: "Percussive Maintenance", line: bench.stage.parts.contains { $0.hasCam } ? "Choosing forty of \(lib.count.formatted()) sounds." : "Getting the sounds out.") }
         if let only = bench.scope, let n = lib.shelves.first(where: { $0.source == only })?.parts.count {
@@ -179,13 +179,14 @@ struct Nameplate: View {
                      short: "Forty of \(lib.count.formatted()) hidden sounds are under your fingers.")
     }
 
-    private func describe(_ p: Part, key: Int) -> String {
+    private func describe(_ plate: Bench.Plate) -> String {
+        let p = plate.part, key = plate.key
         var s = "From \(p.source.name)"
         if let r = bench.library.verdicts[p.path]?.resembles.first { s += ", sounds like \(Plain.words(r))" }
-        if let hz = Machinist.note(forKey: key), let made = bench.sound(key) {
-            let played = Double(p.features.pitch) * made.ratio
+        if let hz = Machinist.note(forKey: key), let ratio = plate.ratio {
+            let played = Double(p.features.pitch) * ratio
             s += ", tuned to \(Self.note(played > 0 ? played : hz))"
-        } else if [.ticks, .snaps].contains(Family.of(key: key)), case let n = bench.kit.copy(key), n > 0 {
+        } else if [.ticks, .snaps].contains(Family.of(key: key)), case let n = plate.copy, n > 0 {
             s += ", \(2 * n) semitones up"
         }
         return s
@@ -200,7 +201,7 @@ struct Nameplate: View {
         let w = words
         HStack(alignment: .top, spacing: 14) {
             if let held = bench.held, bench.notice == nil {
-                SoundDisc(part: held, size: 58 * z, turns: 1).id(held.path)
+                SoundDisc(part: held, size: 56 * z, turns: 1).id(held.path)
             } else if let icon = w.icon {
                 // Mac icons carry their own margin; let the drawing, not the box, meet the left edge.
                 SourceIcon(source: icon, size: 62 * z).padding(.leading, -6 * z).padding(.top, -4 * z)
@@ -304,9 +305,10 @@ private struct Controls: View {
             ControlRow(bench: bench, compact: false)
             ControlRow(bench: bench, compact: true)
             ControlRow(bench: bench, compact: true, tight: true)
+            ControlRow(bench: bench, compact: true, tight: true, bare: true)
             // A small display with the catalogue open: smaller words, never cut ones.
-            ControlRow(bench: bench, compact: true, tight: true).environment(\.enlarge, z * 0.87)
-            ControlRow(bench: bench, compact: true, tight: true).environment(\.enlarge, z * 0.76)
+            ControlRow(bench: bench, compact: true, tight: true, bare: true).environment(\.enlarge, z * 0.87)
+            ControlRow(bench: bench, compact: true, tight: true, bare: true).environment(\.enlarge, z * 0.76)
         }
         .disabled(!bench.isReady)
         // Only the fade is animated; the words inside change at once.
@@ -318,6 +320,8 @@ private struct ControlRow: View {
     @Bindable var bench: Bench
     var compact: Bool
     var tight = false
+    /// Save is only its icon.
+    var bare = false
     @Environment(\.enlarge) private var z
     private func recordLabel(_ word: String) -> some View {
         HStack(spacing: 9) {
@@ -351,7 +355,7 @@ private struct ControlRow: View {
             } label: { 
                 HStack(spacing: 7) {
                     Image(systemName: "square.and.arrow.down").font(.system(size: 15 * z, weight: .medium))
-                    if !compact { Text("Save").font(.stamped(16 * z)) }
+                    if !bare { Text("Save").font(.stamped(16 * z)) }
                 }
                 .padding(.horizontal, 10 * z).frame(height: 36 * z)
             }

@@ -54,9 +54,10 @@ public enum KitBuilder {
             kit.kept = old.kept
             for k in old.kept { if let p = old.parts[k] { kit.settled = (kit.settled ?? [:]).merging([k: .init(path: p.path, copy: old.copy(k))]) { $1 } }; kit.parts[k] = old.parts[k]; if let n = old.parts[k]?.fileName { used.insert(n) } }
         }
+        let stale = Set((old?.parts ?? []).compactMap { $0?.fileName })
         // Scarce families choose first, or the tones would eat every pitched sound the bass needs.
         for family in [Family.thuds, .bass, .snaps, .ticks, .tones] {
-            var picks = choose(family, from: pool, count: family.keyRange.count, used: &used, rng: &rng)
+            var picks = choose(family, from: pool, count: family.keyRange.count, stale: stale, used: &used, rng: &rng)
             // Lay pitched parts out low to high so each moves as little as possible to reach its note.
             if family == .tones || family == .bass { picks.sort { $0.features.pitch < $1.features.pitch } }
             if family == .ticks { picks.sort { $0.features.hit < $1.features.hit } }
@@ -89,14 +90,16 @@ public enum KitBuilder {
         } ?? pool.first
     }
 
-    private static func choose(_ family: Family, from pool: [Part], count: Int,
+    private static func choose(_ family: Family, from pool: [Part], count: Int, stale: Set<String>,
                                used: inout Set<String>, rng: inout SeededRNG) -> [Part] {
         var scored = pool.map { ($0, $0.features.fitness(for: family)) }.sorted {
             $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.path < $1.0.path
         }
         // A sound that fits is worth more than variety, but among those that fit, variety wins.
         let good = scored.filter { $0.1 > 0.55 }
-        if good.count >= count * 2 { scored = good } else { scored = Array(scored.prefix(max(count * 2, good.count))) }
+        // Asked for new sounds, nobody wants the ones they just had, as long as there are plenty of others.
+        let fresh = good.filter { !stale.contains($0.0.fileName) }
+        if fresh.count >= count * 2 { scored = fresh } else if good.count >= count * 2 { scored = good } else { scored = Array(scored.prefix(max(count * 2, good.count))) }
 
         var bySource: [Source: [(Part, Float)]] = [:]
         for s in scored { bySource[s.0.source, default: []].append(s) }
