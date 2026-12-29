@@ -35,7 +35,7 @@ import Workshop
         }
     }
 
-    private static func log(_ s: String) {
+    static func log(_ s: String) {
         let u = out.appending(path: "log.txt")
         if let h = try? FileHandle(forWritingTo: u) { h.seekToEndOfFile(); h.write(Data((s + "\n").utf8)); try? h.close() } else { try? Data((s + "\n").utf8).write(to: u) }
     }
@@ -129,7 +129,7 @@ import Workshop
             }
             let role = get(.role, "accessibilityRole"), label = [get(.title, "accessibilityTitle"), get(.description, "accessibilityLabel")].filter { !$0.isEmpty }.joined(separator: " / ")
             log("ax " + String(repeating: " ", count: d) + "\(role) '\(label)' \(get(.value, "accessibilityValue").prefix(60)) <\(type(of: o))>")
-            let kids = o.responds(to: Selector(("accessibilityChildren"))) ? o.value(forKey: "accessibilityChildren") : o.accessibilityAttributeValue(.children)
+            let kids = o.responds(to: #selector(NSView.accessibilityChildren)) ? o.value(forKey: "accessibilityChildren") : o.accessibilityAttributeValue(.children)
             for c in kids as? [Any] ?? [] { walk(c, d + 1) }
         }
         walk(window!, 0)

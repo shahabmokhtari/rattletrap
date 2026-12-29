@@ -45,6 +45,18 @@ struct BenchView: View {
     @ObservationIgnored private var didWiden = false
     @ObservationIgnored private var narrow: CGFloat = 0
     @ObservationIgnored private var turn = 0
+    private static weak var current: Drawer?
+
+    init() { Self.current = self }
+
+    /// Gives the window its own width back before it is remembered, or it would grow with every launch.
+    static func tuckIn() {
+        guard let d = current, d.isShown, d.didWiden, let w = NSApp.windows.first(where: { $0.identifier?.rawValue == "bench" }), !w.styleMask.contains(.fullScreen) else { return }
+        w.contentMinSize.width = 820
+        var f = w.frame
+        f.size.width = max(820, f.width - width)
+        w.setFrame(f, display: false)
+    }
 
     func slide(open: Bool) {
         guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue == "bench" }) else { isShown = open; return }

@@ -51,10 +51,11 @@ extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemain
         window = w
         NSApp.activate()
         Task {
-            await bench.open()
-            isOpen = true
-            for u in pending { bench.take([u], at: nil) }
-            pending = []
+            await bench.open {
+                isOpen = true
+                for u in pending { bench.take([u], at: nil) }
+                pending = []
+            }
         }
         #if HARNESS
         Harness.start(bench)
@@ -97,7 +98,15 @@ extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemain
     /// The bench is the app. Closing it stops the machine.
     func windowWillClose(_ n: Notification) { NSApp.terminate(nil) }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
-    func applicationWillTerminate(_ n: Notification) { bench.rememberNow() }
+    func applicationWillTerminate(_ n: Notification) {
+        bench.rememberNow()
+        Drawer.tuckIn()
+        #if !HARNESS
+        window?.saveFrame(usingName: "bench")
+        #else
+        Harness.log("closing width \(window?.frame.width ?? 0)")
+        #endif
+    }
 }
 
 /// Everything the keyboard does, on one sheet.

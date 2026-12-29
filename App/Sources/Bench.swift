@@ -92,7 +92,8 @@ import Workshop
 
     // MARK: Opening
 
-    func open() async {
+    /// `ready` is called as soon as there is something to play, which can be long before the whole Mac has been searched again.
+    func open(ready: () -> Void = {}) async {
         let remembered = await library.restore()
         if remembered {
             let last = loadState()
@@ -101,6 +102,7 @@ import Workshop
             } else {
                 await firstKit()
             }
+            ready()
             // Whatever was installed since last time joins in quietly.
             let roots = roots
             await library.look(roots: await Task.detached { roots() }.value)
@@ -111,8 +113,9 @@ import Workshop
             library.onPass = { [weak self] in self?.tryOut($0) }
             await library.look(roots: await Task.detached { roots() }.value)
             library.onPass = nil
-            if library.parts.isEmpty { noSounds(); return }
+            if library.parts.isEmpty { noSounds(); ready(); return }
             await firstKit()
+            ready()
         }
         library.hearEverythingQuietly()
     }
