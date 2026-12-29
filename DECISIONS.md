@@ -35,3 +35,6 @@ Newest last.
     make the headline number a lie.
 19. **Listening to all sounds runs on the efficiency cores**, once, for about a minute. Slower, but no fan and no heat.
 20. **Universal, macOS 15 and later.** Built for Intel too, though it could only be run natively on Apple silicon here.
+21. **File names become titles.** At first the raw names were left as found, because they are funny. As a headline at 34
+    points `end_call_tone_cept` looked broken instead. The real name is shown on hover and can still be searched for.
+22. **A sound has no colour until it has a key.** Colour means "row" and nothing else.

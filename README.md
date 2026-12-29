@@ -61,7 +61,7 @@ The app lands in `build/Release/Percussive Maintenance.app`. Or open `Percussive
 
 - **It is a toy with depth, not a studio.** One groove of two bars, no song mode, no effects, no MIDI.
 - **It depends on what is installed.** A Mac without iMovie, GarageBand or Office has fewer and plainer sounds.
-- **Names are what the developers left behind**, such as `connect_power-D52-D53-D54`. Charming or cryptic, depending on you.
+- **Names come from file names.** The app tidies them, but `Cr Out 5 Zakb` stays a mystery.
 - **"Sounds like" is a guess**, and sometimes a funny one.
 - **The first launch works hard**: a few seconds of searching, then about a minute of quiet listening in the background.
 - **Nobody has listened to it yet.** It was built and measured unattended.

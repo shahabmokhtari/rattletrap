@@ -252,23 +252,40 @@ import Workshop
         // Somebody hammering Return gets one more set when this one is in, not a queue of them.
         guard !isBuilding else { wantsMore = true; return }
         isBuilding = true
+        #if HARNESS
+        let asked = AudioEngine.now
+        #endif
         stage.loosen((0..<keyCount).filter { !kit.kept.contains($0) })
         Task {
             repeat {
                 wantsMore = false
                 let scope = scope, kept = kit.kept
-                let kit = await buildKit(scope: scope, seed: .random(in: 0 ... .max), keeping: kit)
+                let current = self.kit
+                var kit = await buildKit(scope: scope, seed: .random(in: 0 ... .max), keeping: current)
+                // With a handful of sounds the same arrangement can come up twice.
+                for _ in 0..<6 where kit.parts == current.parts { kit = await buildKit(scope: scope, seed: .random(in: 0 ... .max), keeping: current) }
                 // Whatever was kept or used only in the meantime wins.
                 guard self.scope == scope, self.kit.kept == kept else { wantsMore = self.scope == scope; continue }
                 guard !kit.isEmpty else { break }
+                if kit.parts == current.parts { sayThatIsAll(); break }
                 var next = state; next.kit = kit
                 let old = commit(next)
                 registerUndo(from: old, named: "New Sounds")
                 await fit(next, over: old, style: .swap)
+                #if HARNESS
+                Harness.log("new sounds after \(Int((AudioEngine.now - asked) * 1000)) ms")
+                #endif
             } while wantsMore
             isBuilding = false
             stage.tighten()
         }
+    }
+
+    /// A request that cannot change anything gets an answer, not silence.
+    private func sayThatIsAll() {
+        if kit.kept.count == keyCount { say(.plain("Every sound is kept", "Release some with Option and their key to make room for new ones."), for: 5); return }
+        let n = library.pool(scope).count
+        say(.plain("That is all of them", "\(scope.map { "\($0.name) has" } ?? "There is") \(n == 1 ? "only one sound" : "only \(n) sounds"), and \(n == 1 ? "it is" : "they are") on the bench. Drop another app for more."), for: 5)
     }
 
     func newGroove(style: String? = nil) {
@@ -286,7 +303,8 @@ import Workshop
     }
 
     func swap(_ key: Int) {
-        guard isReady, let p = KitBuilder.swap(key, in: kit, pool: library.pool(scope), seed: .random(in: 0 ... .max)) else { return }
+        guard isReady else { return }
+        guard let p = KitBuilder.swap(key, in: kit, pool: library.pool(scope), seed: .random(in: 0 ... .max)) else { sayThatIsAll(); return }
         mount(p, on: key, named: "Swap Sound")
     }
 

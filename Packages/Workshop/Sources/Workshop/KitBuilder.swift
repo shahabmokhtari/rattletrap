@@ -88,9 +88,9 @@ public enum KitBuilder {
             && !out.contains(where: { $0.features.isSameSound(as: part.features) }) {
             used.insert(part.fileName); out.append(part)
         }
-        // Too few different sounds: reuse the best ones. The machinist gives each key its own note.
-        var i = 0
-        while out.count < count { out.append(scored[i % scored.count].0); i += 1 }
+        // Too few different sounds: deal them out again, in a new order each time, so that asking for new sounds
+        // still changes something. The machinist gives each copy its own note.
+        while out.count < count { out += scored.map(\.0).shuffled(using: &rng).prefix(count - out.count) }
         return out
     }
 }

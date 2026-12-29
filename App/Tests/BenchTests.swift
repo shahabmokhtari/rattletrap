@@ -300,4 +300,16 @@ import Workshop
             try FileManager.default.removeItem(at: folder)
         }
     }
+
+    @Test func newSoundsChangesEvenATinyKitOrSaysWhy() async throws {
+        let mac = try PretendMac(apps: ["Four"], sounds: 4), b = mac.bench(); await b.open()
+        for _ in 0..<5 {
+            let before = b.kit
+            b.newParts()
+            #expect(await until { b.kit != before })
+        }
+        let one = try PretendMac(apps: ["One"], sounds: 1), c = one.bench(); await c.open()
+        c.newParts()
+        #expect(await until { c.notice != nil }); #expect(c.isReady)
+    }
 }

@@ -179,15 +179,17 @@ import Workshop
             if let old = p.oldSlice, p.leavesAt.isFinite {
                 let a = calm ? 1 : Float(max(0, min(1, (t - p.leavesAt) / 0.20)))
                 if a < 1 {
-                    out.append(Instance(pos: pos - SIMD2(0, a * a * R * 0.5), radius: R, kind: 3, color: color, lift: p.leftLoose ? 0.7 + 0.3 * a : a, slice: Float(old),
-                                        grooves: SIMD4(0.5, 0.5, 0.5, 0), alpha: 1 - a * a, zoom: 1 + 0.28 * a * a))
+                    // A disc that was already loose carries on from where it hung.
+                    let from: Float = p.leftLoose ? 1 : 0
+                    out.append(Instance(pos: pos - SIMD2(0, (from * 0.07 + a * a * 0.5) * R), radius: R, kind: 3, color: color, lift: max(from, a), slice: Float(old),
+                                        grooves: SIMD4(0.5, 0.5, 0.5, 0), alpha: 1 - a * a, zoom: 1 + 0.09 * from + 0.28 * a * a))
                 }
             }
             guard p.landsAt.isFinite else { continue }
             let drop = StageState.dropTime * 0.62, toGo = p.landsAt - t
             if toGo > drop, !calm { continue }
             // Falls, lands, and gives twice on the spindle.
-            var zoom: Float = 1, alpha: Float = 1, lift: Float = 0, wobble: Float = 0
+            var zoom: Float = 1, alpha: Float = 1, lift: Float = 0, wobble: Float = 0, raised: Float = 0
             if toGo > 0, !calm {
                 let f = Float(toGo / drop)
                 zoom = 1 + 0.55 * f * (2 - f) * f; lift = f; alpha = min(1, (1 - f) * 3)
@@ -198,7 +200,8 @@ import Workshop
             }
             if let loose = p.looseAt, t > loose {
                 let s = Float(t - loose)
-                lift += 0.7 * (1 - exp(-s * 26)); wobble += 0.10 * sin(s * 38) * exp(-s * 2)
+                let up = 1 - exp(-s * 30)
+                lift += up; zoom *= 1 + 0.09 * up; raised = up * R * 0.07; wobble += 0.16 * sin(s * 36) * exp(-s * 3)
             }
             let dt = Float(t - p.struckAt)
             var flash: Float = 0, rot: Float = 0
@@ -210,7 +213,7 @@ import Workshop
                 }
             }
             if !calm { rot = stage.angle(p, at: t) }
-            out.append(Instance(pos: pos, radius: R, kind: 3, color: color, rot: rot, lift: lift, wobble: wobble, slice: Float(p.slice),
+            out.append(Instance(pos: pos - SIMD2(0, raised), radius: R, kind: 3, color: color, rot: rot, lift: lift, wobble: wobble, slice: Float(p.slice),
                                 grooves: SIMD4(g[0], g[1], g[2], flash), alpha: stage.isPlacing && stage.hover != .well(k) ? alpha * 0.4 : alpha, zoom: zoom,
                                 hover: stage.hover == .well(k) ? 1 : 0, kept: p.kept ? 1 : 0))
         }

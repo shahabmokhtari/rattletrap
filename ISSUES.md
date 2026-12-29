@@ -109,3 +109,40 @@ names, Increase Contrast, Reduce Motion, 820 x 560, and the Intel half under Ros
 
 Measured: 120 frames a second under abuse, 520 MB at the peak and 187 MB after settling, 9.5 KB of leaks in all (the
 ones listed were SwiftUI's), no clipped samples in three exports.
+
+### Bug hunt through the source
+
+A separate reviewer wrote tests against a copy of the project. Each defect was fixed, and most became a permanent test.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 66 | **Crash, again at every launch**, if any app holds a sound at 352.8 kHz or more: Apple's sound analyser aborts | Such sounds are brought down to 48 kHz before it hears them | Test at 352.8, 384 and 768 kHz |
+| 67 | A damaged list of sounds cost the user their saved bench as well | The bench is read on its own, and put back once the Mac has been searched | Test |
+| 68 | A groove name with `../` in someone else's file could make Share write over another work order | The name is cleaned and the copy gets a folder of its own | Test |
+| 69 | An app dropped during the first search was replaced when the search ended | What was asked for stays | Test |
+| 70 | Playing only a folder of known apps, then relaunching, then New Sounds, emptied and locked the bench | The bench goes back to everything, and an empty set is never accepted | Test |
+| 71 | Undo could lead back to an empty, locked bench | Nothing before the first sound can be undone | Test |
+| 72 | Undoing a take also took back other changes made while recording | A take is a step of its own, closed by any other change | Test |
+| 73 | Asking for one app and then another could end with the first | Only the latest request counts | Test |
+| 74 | After the sound output changed, music played but the bench stood still | The bench is told and keeps time again | Test |
+| 75 | A saved swing of exactly 20% played straight | The mixer starts from the same groove as the bench | By reading |
+| 76 | Two dropped folders with one name replaced each other | Only parts of macOS are joined by name | Test |
+| 77 | "AAC" could save uncompressed audio | The panel asks for .m4a, and .mp4 is compressed as well | Test |
+| 78 | Closing the catalogue in full screen left the window 304 points too wide | The width is settled on leaving full screen | By reading |
+
+### Round 4 design review
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 79 | `end_call_tone_cept` and `Siri+ Buddy V1 A 240321_ML` as headlines | File names are turned into titles; the real name is a hover away | Test, and all 2,500 names on this Mac |
+| 80 | "6.0 s" for every long sound: the analyser's limit shown as a fact | The true length | Test, seen |
+| 81 | A sound was a smooth blue disc in the catalogue and a ragged red one on its key | Bare metal in the catalogue. The row gives it its colour and its cut, and the bench says so | Seen |
+| 82 | New Sounds answered up to 0.3 s late | The old discs lift at once | Seen, measured |
+| 83 | "Only Mail" while two kept sounds came from elsewhere | "Mail and 2 others" | Seen |
+| 84 | One white ring meant playing, kept and waiting | A ring means playing. Kept is three clamps. Waiting lights all forty letters | Seen |
+| 85 | The bar was half a step behind the hole it had just sounded | It is on the hole as it sounds, then rings | Seen |
+| 86 | The disc in Help was flat, and "Starts here" pointed at nothing | Chamfer, lathe marks and screw; the line ends on the edge; the sound with the clearest start is used | Seen |
+| 87 | Search by likeness hid where a sound came from, and grew without a word | "GarageBand, like water", and "Still listening to 1,762 sounds" | Seen |
+| 88 | "Recording" was 3.86:1 in light | White, 7:1 | Seen |
+| 89 | With four sounds, New Sounds changed almost nothing (own finding) | They are dealt out anew each time. If there is truly nothing else, it says so | Test, seen |
+| 90 | On a small display with the catalogue open, "New sou..." | The row of controls gets smaller words before it cuts any | Built, see round 5 |
