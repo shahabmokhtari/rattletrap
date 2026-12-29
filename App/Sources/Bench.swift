@@ -92,6 +92,8 @@ import Workshop
     @ObservationIgnored private var lastHand = 0.0
     @ObservationIgnored private var isBuilding = false
     @ObservationIgnored private var wantsMore = false
+    /// The key last hit in each row by a person. What the groove or the opening flourish plays does not count.
+    @ObservationIgnored private var lastByHand = [Int?](repeating: nil, count: 5)
     @ObservationIgnored private var lastSound = 0.0
     /// The last undo step is a take that is still being played, so the next hit joins it.
     @ObservationIgnored private var isTakeOpen = false
@@ -223,6 +225,7 @@ import Workshop
         audio.wake()
         audio.mixer.strike(key, velocity: velocity, record: isRecording && isRunning)
         lastHand = AudioEngine.now
+        lastByHand[Family.of(key: key).rawValue] = key
         shown = key; isShownByHand = true; pointed = nil
         engrave(landed: sound(key) != nil)
         if notice?.isProblem == false { say(nil, for: nil) }
@@ -391,7 +394,7 @@ import Workshop
     /// The part a new peg in this lane plays: the last one struck there, or the one the groove already uses.
     func partForLane(_ lane: Int) -> Int {
         let family = Family(rawValue: lane)!
-        if let k = stage.lastInLane[lane] { return k }
+        if let k = lastByHand[lane] { return k }
         let used = (0..<Groove.steps).compactMap { groove[family, $0]?.key }
         return Dictionary(grouping: used, by: { $0 }).max { $0.value.count < $1.value.count }?.key ?? family.keyRange.lowerBound
     }

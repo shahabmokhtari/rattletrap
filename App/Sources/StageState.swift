@@ -31,7 +31,6 @@ import Workshop
     private(set) var pegSince = [[Double]](repeating: .init(repeating: -100, count: Groove.steps), count: 5)
     private(set) var stepAt = [Double](repeating: -100, count: Groove.steps)
     private(set) var pegStruckAt = [[Double]](repeating: .init(repeating: -100, count: Groove.steps), count: 5)
-    private(set) var lastInLane = [Int?](repeating: nil, count: 5)
     var pendingBakes: [Bake] = []
     var playhead = -1
     private(set) var muted = [Bool](repeating: false, count: 5)
@@ -124,8 +123,6 @@ import Workshop
         parts[key].struckAt = time
         parts[key].seconds = max(seconds, 0.05)
         parts[key].strength = velocity
-        let lane = Family.of(key: key).rawValue
-        lastInLane[lane] = key
         busy(until: time + max(seconds, 1.1))
         invalidate()
     }

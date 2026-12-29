@@ -252,10 +252,10 @@ final class StageNSView: MTKView {
         bench.stage.busy(until: bench.stage.now + 0.05)
         bench.stage.invalidate()
     }
-    /// Five to ten keys share a lane, so a peg shows which of them it plays.
+    /// Five to ten keys share a lane, so a peg shows which of them it plays, and an empty hole which one it would.
     private func point(at t: BenchLayout.Target?) {
         var key: Int?
-        if case .hole(let l, let s)? = t { key = bench.stage.pegs[l][s]?.key }
+        if case .hole(let l, let s)? = t { key = bench.stage.pegs[l][s]?.key ?? bench.partForLane(l) }
         if bench.pointed != key { bench.pointed = key }
         var row: Family?
         if case .lane(let l)? = t { row = Family(rawValue: l) }

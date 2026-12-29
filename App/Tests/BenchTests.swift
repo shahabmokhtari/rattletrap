@@ -447,6 +447,17 @@ import Workshop
         b.performUndo(); #expect(b.kit == was)
     }
 
+    @Test func aNewPegPlaysWhatWasLastHitByHand() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open(); b.clearGroove()
+        b.strike(6)
+        for s in 0..<Groove.steps { b.setPeg(Peg(key: 2, velocity: 1), lane: 0, step: s) }
+        b.start()
+        guard b.isRunning else { return }        // no output device on this machine
+        #expect(await until { b.stage.parts[2].struckAt > 0 })
+        #expect(b.partForLane(0) == 6)
+        b.stop()
+    }
+
     @Test func onlyCopiesCarryPunchMarks() async throws {
         let mac = try PretendMac(apps: ["Few"], sounds: 3), b = mac.bench(); await b.open()
         let first = try #require((0..<keyCount).first { b.kit.copy($0) == 0 })

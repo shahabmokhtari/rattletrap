@@ -207,3 +207,32 @@ Measured: 119 to 120 frames a second under abuse, 0.0% CPU at rest once sorting 
 
 Not done: a progress bar for the first search. It takes a few seconds, the count climbs and discs arrive; a bar would need a
 total that is not known until the end.
+
+## Round 7
+
+All shortcuts, abuse, every state in both appearances, and three new reviewers: a first-time user, a designer and a bug hunter.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 133 | New Sounds gave about 2 of 40 keys the sound they already had (measured over 200 presses; P repeated 17% of the time) | The set just heard is left out while there are plenty of others | Measured again: 0 in 200; test |
+| 134 | Copies of a sound were drawn smaller, though size means loudness | Same size, with punch marks: one on the second copy, two on the third | Seen, test |
+| 135 | **My first fix for 134 did not work, and was committed as if it did.** Copies had no mark and every kept sound had one. The tests passed; a close look at a capture showed it | Count and kept flag go to the right places | Seen, and a test that fails with the bug put back |
+| 136 | Falling discs were oversized, see-through and lay over their neighbours | A lower drop, solid almost at once | Seen, frame by frame |
+| 137 | The headline named the new sound before its disc had landed, then shifted | It changes when the disc lands, all at once | Seen, frame by frame |
+| 138 | Help was taller than a small display, its example disc could be blank just after launch, and the disc looked cheaper than the real ones | It scrolls; the disc is cut on the spot; same light and screw as on the bench | Seen, also at 560 points |
+| 139 | Save lost its word in the smallest window | It keeps it | Seen |
+| 140 | Nothing said that New Sounds can be undone | "Command-Z brings the last sounds back" | Seen |
+| 141 | **A new peg did not play the sound last hit in its row, as Help promises, but whatever had rung last**, so while the groove ran it was the groove's choice (own finding, once 142 made it visible) | Only what a person hits counts | Test, seen |
+| 142 | An empty hole did not say which sound a peg there would play | Pointing at it lights the key | Seen |
+| 143 | While placing a sound it was unclear whether typing would search or place, and a sound could still be waiting for a key while the search field had the keyboard | The line says how to search again; going back to the field puts the sound down | Seen |
+| 144 | A loose sound was replaced when its own work order was opened again, though the file was still there | The file is looked for where it was | Test |
+| 145 | A kept sound whose file was missing at launch was replaced without a word | The app says so | Test |
+| 146 | A damaged work order cancelled a good one, an empty folder cancelled an app, New Sounds overwrote newcomers | Three counters became one order: only a request that succeeds, and is newer, may change the bench | Tests |
+| 147 | Use Only on a loose sound did nothing, silently, and cancelled New Sounds | It says why and leaves the rest alone | Test |
+| 148 | While one app was played, stand-ins for lost files came from other apps | They come from that app | Test |
+| 149 | "Try new sounds" could offer only speech, and then do nothing | Speech is not counted | By reading |
+| 150 | Of several files dropped at once only the first was used, silently | All of them land, as one change; what cannot be read is counted | Test |
+| 151 | Clear Groove unmuted rows | Mutes stay | Test |
+
+Not changed: a kept sound on a drive that is not attached at launch is replaced for good (the app now says so). The clamps are
+drawn at fixed places, so a very narrow disc can leave one holding air.

@@ -163,7 +163,7 @@ struct Nameplate: View {
         if let name = bench.isStripping { return Words(title: name, line: "Opening it up to look for sounds.") }
         if lib.phase == .looking { return Words(title: "Looking for sounds", line: lib.passing.map { "“\($0.title)” was inside \($0.source.name). Nothing leaves this Mac." } ?? "Every app on this Mac may have some. Nothing leaves it.", icon: lib.passing?.source) }
         if let n = bench.notice { return Words(title: n.title, line: n.line, isProblem: n.isProblem) }
-        if let held = bench.held { return Words(title: held.title, line: "Press the key it should live on. It is trimmed to suit the row. Escape puts it back.", short: "Press the key it should live on.", icon: held.source) }
+        if let held = bench.held { return Words(title: held.title, line: "Press the key it should live on. Command-F searches again, Escape puts it back.", short: "Press the key it should live on.", icon: held.source) }
         if let p = bench.plate {
             return Words(title: p.part.title, line: describe(p), icon: p.part.source, key: p.key)
         }
