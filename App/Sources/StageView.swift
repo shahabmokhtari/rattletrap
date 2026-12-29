@@ -249,7 +249,7 @@ final class StageNSView: MTKView {
         bench.stage.hover = t
         point(at: t)
         if case .well(let k) = t, !bench.isRunning { bench.show(k) }
-        if case .hole(let l, let s) = t, let p = bench.stage.pegs[l][s], !bench.isRunning { bench.show(p.key) }
+        if case .hole(let l, let s) = t, !bench.isRunning { bench.show(bench.stage.pegs[l][s]?.key ?? bench.partForLane(l)) }
         bench.stage.busy(until: bench.stage.now + 0.05)
         bench.stage.invalidate()
     }
