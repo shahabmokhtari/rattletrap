@@ -19,4 +19,11 @@ own windows need no permission). Clicks, typing and capture were all confirmed i
 The harness is only compiled into the test configuration, never into Release.
 
 ## Status
-- Phase 1 running: ideas written, uniqueness searches and prototypes in progress.
+- Phases 1, 2 and 3 done: idea, uniqueness, design, the app itself with icon and tests.
+- Phase 4: rounds 1 to 3 done, round 4 running. See ISSUES.md for every finding.
+- Tests: 33 core and 13 app tests pass (`./test.sh`). Release builds without warnings, universal.
+- Captures are blank while the display sleeps, so the capture script holds it awake while it runs.
+
+## Next
+1. Take in the round 3 bug hunt, finish rounds 4 and 5 with new reviewers.
+2. Final screenshots into docs/screenshots, README check, clean checkout build, final commit.
