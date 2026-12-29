@@ -1,0 +1,22 @@
+# PROGRESS
+
+Read this first after any restart. Newest state at the top of each section.
+
+## Preflight (2026-12-29)
+| Check | Result |
+|---|---|
+| macOS / hardware | macOS 27, Apple silicon, one built-in 120 Hz display |
+| Xcode + CLT | Xcode 27.2, Swift 6.4.2, SDK 27.2, xcodegen present |
+| Web search | works |
+| Launching an app | works |
+| On-device model | FoundationModels available, about 0.7 s for a short reply |
+| Screenshot | `screencapture` fails: this shell has no Screen Recording right |
+| UI control | no Accessibility / event-posting right for this shell |
+
+**Workaround (proven):** a test harness inside the app posts real NSEvents (mouse, key) to its own
+queue and captures its own window from the window server (`CGWindowListCreateImage` through dlsym,
+own windows need no permission). Clicks, typing and capture were all confirmed in a throwaway app.
+The harness is only compiled into the test configuration, never into Release.
+
+## Status
+- Phase 1 running: ideas written, uniqueness searches and prototypes in progress.
