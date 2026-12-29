@@ -344,7 +344,7 @@ final class StageNSView: MTKView {
 
     private func holeText(_ l: Int, _ s: Int) -> String {
         let peg = bench.stage.pegs[l][s]
-        return "\(Family(rawValue: l)!.name), step \(s + 1), \(peg.map { "\(letters[$0.key]) \(bench.kit.parts[$0.key]?.name ?? "")" } ?? "empty")"
+        return "\(Family(rawValue: l)!.name), step \(s + 1), \(peg.map { "\(letters[$0.key]) \(bench.kit.parts[$0.key]?.title ?? "")" } ?? "empty")"
     }
 }
 

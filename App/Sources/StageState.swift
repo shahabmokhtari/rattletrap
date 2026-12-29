@@ -18,6 +18,9 @@ import Workshop
         var oldSlice: Int?
         var leavesAt = -100.0
         var kept = false
+        /// Lifted off its spindle while a replacement is being chosen.
+        var looseAt: Double?
+        var leftLoose = false
     }
 
     struct Bake: Sendable { var slice: Int; var field: [Float] }
@@ -49,12 +52,22 @@ import Workshop
         parts[key].oldSlice = parts[key].hasCam ? parts[key].slice : nil
         parts[key].slice = slice
         parts[key].hasCam = true
+        parts[key].leftLoose = parts[key].looseAt != nil
+        parts[key].looseAt = nil
         parts[key].seconds = m.seconds
         cams[key] = m.cam
         // Stay hidden until the field is ready; `arrive` sets the real landing time.
         parts[key].landsAt = .infinity
         parts[key].leavesAt = now
     }
+
+    /// The answer to a request for new sounds comes at once, before they have been found.
+    func loosen(_ keys: [Int]) {
+        guard !Comfort.isCalm else { return }
+        for k in keys where parts[k].hasCam { parts[k].looseAt = now + Double((k * 7) % 10) * 0.006 }
+        busy(until: now + 4); invalidate()
+    }
+    func tighten() { for k in parts.indices { parts[k].looseAt = nil }; invalidate() }
 
     func clear(key: Int) { parts[key] = PartState(); invalidate() }
 

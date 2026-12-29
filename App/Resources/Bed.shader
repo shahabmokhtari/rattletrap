@@ -82,15 +82,14 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
         if (n.kind < 0.5 && n.grooves.w > 0)     // the rim of a struck well, or of one waiting for a part
             o.rgb = mix(o.rgb, float3(0.93), smoothstep(0.030 + aa, 0.030 - aa, abs(r - 0.955)) * n.grooves.w);
         if (n.kept > 0) {
-            // A collar with three lugs clamps a kept part; around a hole, a plain ring is the keyboard's place on the rail.
+            // Three lugs clamp a kept part; around a hole, a ring is the keyboard's place on the rail.
             float3 ink = float3(dark ? 0.80 : 0.012);
-            float mid = n.kind < 0.5 ? 1.035 : 1.10, wide = n.kind < 0.5 ? 0.030 : 0.085;
-            float ring = smoothstep(wide + aa, wide - aa, abs(r - mid));
+            float ring = n.kind < 0.5 ? 0.0 : smoothstep(0.085 + aa, 0.085 - aa, abs(r - 1.10));
             if (n.kind < 0.5) for (int k = 0; k < 3; k++) {
                 float a = 1.5708 + 2.0944 * k;                 // one straight down, two above
                 float2 along = float2(cos(a), sin(a));
                 float2 q = float2(dot(p, along) - 0.985, dot(p, float2(-along.y, along.x)));
-                float2 box = abs(q) - float2(0.075, 0.080);
+                float2 box = abs(q) - float2(0.085, 0.120);
                 float lug = length(max(box, 0.0)) + min(max(box.x, box.y), 0.0) - 0.018;
                 ring = max(ring, smoothstep(aa, -aa, lug));
             }

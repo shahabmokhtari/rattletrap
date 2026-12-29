@@ -96,6 +96,7 @@ extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemain
     }
 
     /// The bench is the app. Closing it stops the machine.
+    func windowDidExitFullScreen(_ n: Notification) { Drawer.leftFullScreen() }
     func windowWillClose(_ n: Notification) { NSApp.terminate(nil) }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ n: Notification) {
@@ -172,11 +173,13 @@ struct ServiceNotes: View {
         var example: Bench.Example
         var body: some View {
             VStack(spacing: 5) {
-                VStack(spacing: 2) {
-                    Text("Starts here").font(.system(size: 11)).foregroundStyle(Color.inkSoft)
-                    Rectangle().fill(Color.ink).frame(width: 1, height: 7)
-                }
-                Disc(cam: example.cam, family: example.family).frame(width: 108, height: 108)
+                Text("Starts here").font(.system(size: 11)).foregroundStyle(Color.inkSoft)
+                Disc(cam: example.cam, metal: Disc.color(example.family)).frame(width: 108, height: 108)
+                    .overlay(alignment: .top) {
+                        // From the words down to the edge they are about.
+                        let y = Disc.start(of: example.cam, in: 108)
+                        Rectangle().fill(Color.ink).frame(width: 1, height: y + 3).offset(y: -5)
+                    }
                 Text(example.name).font(.system(size: 11)).foregroundStyle(Color.inkSoft).lineLimit(1).truncationMode(.middle)
             }
             .frame(width: 124)

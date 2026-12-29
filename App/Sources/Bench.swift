@@ -68,7 +68,10 @@ import Workshop
     @ObservationIgnored private var isBuilding = false
     @ObservationIgnored private var wantsMore = false
     @ObservationIgnored private var lastSound = 0.0
-    @ObservationIgnored private var recordingStart: State?
+    /// The last undo step is a take that is still being played, so the next hit joins it.
+    @ObservationIgnored private var isTakeOpen = false
+    /// Counts requests to play one app or everything. Only the latest one counts.
+    @ObservationIgnored private var scopeRequest = 0
     @ObservationIgnored private var tempoBurst: Double = 0
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private let roots: @Sendable () -> [String]
@@ -84,6 +87,8 @@ import Workshop
         undo.levelsOfUndo = 200
         // Every change is its own step, however quickly the next one follows.
         undo.groupsByEvent = false
+        audio.mixer.set(state.groove)
+        audio.onRestart = { [weak self] in self?.keepTime() }
         audio.onFailureChange = { [weak self] in
             guard let self else { return }
             if let f = self.audio.failure { self.say(.problem("No way to make a sound", f), for: nil) } else if self.notice?.isProblem == true { self.notice = nil }
@@ -94,10 +99,9 @@ import Workshop
 
     /// `ready` is called as soon as there is something to play, which can be long before the whole Mac has been searched again.
     func open(ready: () -> Void = {}) async {
-        let remembered = await library.restore()
+        let remembered = await library.restore(), last = loadState().flatMap { $0.kit.isEmpty ? nil : $0 }
         if remembered {
-            let last = loadState()
-            if let old = last, old.kit.parts.contains(where: { $0 != nil }) {
+            if let old = last {
                 await put(old, style: .settle)
             } else {
                 await firstKit()
@@ -114,7 +118,10 @@ import Workshop
             await library.look(roots: await Task.detached { roots() }.value)
             library.onPass = nil
             if library.parts.isEmpty { noSounds(); ready(); return }
-            await firstKit()
+            // An app dropped during the search is already on the bench, and stays. A bench from last time outlives a lost library.
+            if !isReady {
+                if let last { await put(last, style: .firstDrop); await replaceMissing(from: last.kit) } else { await firstKit() }
+            }
             ready()
         }
         library.hearEverythingQuietly()
@@ -140,6 +147,8 @@ import Workshop
 
     private func firstKit() async {
         let kit = await buildKit(scope: nil, seed: .random(in: 0 ... .max), keeping: nil)
+        // An app dropped in the meantime was asked for; this was not.
+        guard !isReady else { return }
         await put(State(kit: kit, groove: .generate(seed: .random(in: 0 ... .max)), scope: nil), style: .firstDrop)
     }
 
@@ -158,7 +167,7 @@ import Workshop
     /// Parts whose app has been deleted make way for their nearest relatives.
     private func replaceMissing(from last: Kit) async {
         let gone = (0..<keyCount).filter { k in kit.parts[k] == nil && last.parts[k] != nil }
-        let here = scope.map { s in library.shelves.contains { $0.source == s } || FileManager.default.fileExists(atPath: s.path) } ?? true
+        let here = scope.map { s in library.shelves.contains { $0.source == s } } ?? true
         guard !gone.isEmpty || !here else { return }
         let pool = library.pool(nil)
         var next = state, used = Set(kit.parts.compactMap { $0?.path })
@@ -212,7 +221,7 @@ import Workshop
     func toggleRecording() {
         guard isReady else { return }
         isRecording.toggle()
-        recordingStart = isRecording ? state : nil
+        isTakeOpen = false
         if isRecording { start() }
     }
 
@@ -227,7 +236,7 @@ import Workshop
         let mixer = audio.mixer
         Task {
             guard let m = await Task.detached(operation: { Machinist.original(part) }).value else {
-                say(.problem(part.name, "\(part.fileName) could not be read."), for: 5); return
+                say(.problem(part.title, "\(part.fileName) could not be read."), for: 5); return
             }
             mixer.load(m.samples, key: Mixer.auditionKey)
             mixer.strike(Mixer.auditionKey)
@@ -243,6 +252,7 @@ import Workshop
         // Somebody hammering Return gets one more set when this one is in, not a queue of them.
         guard !isBuilding else { wantsMore = true; return }
         isBuilding = true
+        stage.loosen((0..<keyCount).filter { !kit.kept.contains($0) })
         Task {
             repeat {
                 wantsMore = false
@@ -250,12 +260,14 @@ import Workshop
                 let kit = await buildKit(scope: scope, seed: .random(in: 0 ... .max), keeping: kit)
                 // Whatever was kept or used only in the meantime wins.
                 guard self.scope == scope, self.kit.kept == kept else { wantsMore = self.scope == scope; continue }
+                guard !kit.isEmpty else { break }
                 var next = state; next.kit = kit
                 let old = commit(next)
                 registerUndo(from: old, named: "New Sounds")
                 await fit(next, over: old, style: .swap)
             } while wantsMore
             isBuilding = false
+            stage.tighten()
         }
     }
 
@@ -326,12 +338,18 @@ import Workshop
     }
 
     func use(only source: Source?) {
+        scopeRequest += 1
+        let mine = scopeRequest
         guard source != scope else { return }
         held = nil
         practice = max(practice, 71)   // no need to be told about dropping apps
         Task {
-            let kit = await buildKit(scope: source, seed: .random(in: 0 ... .max), keeping: self.kit)
-            guard !kit.isEmpty else { return }
+            var kit: Kit, base: Kit
+            repeat {
+                base = self.kit
+                kit = await buildKit(scope: source, seed: .random(in: 0 ... .max), keeping: base)
+                guard mine == scopeRequest, !kit.isEmpty else { return }
+            } while self.kit.kept != base.kept   // something was kept or released in the meantime
             var next = state; next.kit = kit; next.scope = source
             change(to: next, named: source.map { "Use Only \($0.name)" } ?? "Use Everything", style: .firstDrop)
         }
@@ -395,6 +413,7 @@ import Workshop
                 let order = try WorkOrder.decode(data)
                 let r = try order.rebuild(from: library.pool(nil) + library.parts)
                 let source = order.scope.flatMap { name in library.shelves.first { $0.source.name == name }?.source }
+                scopeRequest += 1
                 change(to: State(kit: r.kit, groove: order.groove, scope: r.replaced == 0 ? source : nil), named: "Open Work Order", style: .firstDrop)
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 let name = url.deletingPathExtension().lastPathComponent
@@ -449,20 +468,22 @@ import Workshop
     }
 
     private func registerUndo(from old: State, named name: String) {
+        isTakeOpen = false
+        // Before the first sound there is nothing to go back to.
+        guard !old.kit.isEmpty else { return }
         let isNew = !undo.isUndoing && !undo.isRedoing
         if isNew { undo.beginUndoGrouping() }
         undo.registerUndo(withTarget: self) { b in
             let now = b.state
             b.registerUndo(from: now, named: name)
-            b.recordingStart = b.isRecording ? old : nil
             b.apply(old, style: old.kit.parts == now.kit.parts ? .none : .swap)
         }
         undo.setActionName(name)
         if isNew { undo.endUndoGrouping() }
         undoVersion += 1
     }
-    func performUndo() { guard undo.canUndo, undo.groupingLevel == 0 else { return }; undo.undo(); undoVersion += 1 }
-    func performRedo() { guard undo.canRedo, undo.groupingLevel == 0 else { return }; undo.redo(); undoVersion += 1 }
+    func performUndo() { guard undo.canUndo, undo.groupingLevel == 0 else { return }; scopeRequest += 1; undo.undo(); undoVersion += 1 }
+    func performRedo() { guard undo.canRedo, undo.groupingLevel == 0 else { return }; scopeRequest += 1; undo.redo(); undoVersion += 1 }
 
     private func apply(_ next: State, style: StageState.Arrival, then: (() -> Void)? = nil) {
         let old = commit(next)
@@ -542,12 +563,13 @@ import Workshop
     }
 
     struct Example { var cam: Cam; var family: Family; var name: String }
-    /// The sound on the nameplate, or the liveliest one on the bench.
+    /// The tone that starts most suddenly, where the step in the outline is easiest to see.
     var example: Example? {
-        let key = shown ?? (0..<keyCount).max { stage.cams[$0].character < stage.cams[$1].character } ?? 0
+        func step(_ k: Int) -> Float { (stage.cams[k].radius.first ?? 0) - (stage.cams[k].radius.last ?? 0) }
+        let key = Family.tones.keyRange.max { step($0) < step($1) } ?? 0
         guard let p = kit.parts[key] else { return nil }
         var cam = stage.cams[key]; cam.size = 1
-        return Example(cam: cam, family: .of(key: key), name: p.name)
+        return Example(cam: cam, family: .of(key: key), name: p.title)
     }
 
     func sound(_ key: Int) -> Machined? { machined[Self.tag(key, kit)] }
@@ -603,10 +625,8 @@ import Workshop
     }
 
     private func recorded(_ e: Mixer.Event) {
-        if let start = recordingStart {
-            registerUndo(from: start, named: "Recording")
-            recordingStart = nil
-        }
+        // One take is one step, unless something else was changed in the middle of it.
+        if !isTakeOpen { registerUndo(from: state, named: "Recording"); isTakeOpen = true }
         state.groove[.of(key: e.key), e.step] = Peg(key: e.key, velocity: e.velocity)
         stage.sync(state)
         rememberSoon()

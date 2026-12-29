@@ -23,11 +23,13 @@ import Workshop
     /// Unique sounds.
     private(set) var count = 0
     private(set) var verdicts: [String: Hearing.Verdict] = [:]
+    /// Whether some sounds have not been listened to yet, so a search by likeness may still grow.
+    private(set) var isListening = false
     @ObservationIgnored private var listening: Task<Void, Never>?
     private let store: URL?
 
     private struct Snapshot: Codable {
-        static let current = 3
+        static let current = 4
         var version = current
         var parts: [Part]
         var verdicts: [String: Hearing.Verdict]
@@ -41,6 +43,7 @@ import Workshop
         let s = await Task.detached { () -> Snapshot? in
             guard let d = try? Data(contentsOf: store), let s = try? JSONDecoder().decode(Snapshot.self, from: d),
                   s.version == Snapshot.current, !s.parts.isEmpty else { return nil }
+            for p in s.parts { _ = p.title }   // names are worked out here, not while the window waits
             return s
         }.value
         guard let s else { return false }
@@ -68,6 +71,7 @@ import Workshop
                                 if let p = known[f.path], p.bytes == f.bytes { batch.append(p); continue }
                                 guard let a = Analyzer.analyze(path: f.path) else { continue }
                                 batch.append(Part(path: f.path, bytes: f.bytes, source: Prospector.source(of: f.path), features: a))
+                                _ = batch.last?.title
                                 if batch.count >= 24 { out.yield(batch); batch = [] }
                             }
                             if !batch.isEmpty { out.yield(batch) }
@@ -87,7 +91,7 @@ import Workshop
             for p in batch { unique.insert(Self.identity(p)) }
             if ContinuousClock.now - lastShow > .milliseconds(70) {
                 lastShow = .now; count = unique.count
-                if let p = batch.first(where: { $0.name.count > 3 && $0.name.count < 26 }) { passing = p; onPass?(p) }
+                if let p = batch.first(where: { $0.title.count > 3 && $0.title.count < 26 }) { passing = p; onPass?(p) }
             }
         }
         guard !Task.isCancelled else { return }
@@ -161,6 +165,7 @@ import Workshop
     /// Classifies the rest without getting in anybody's way.
     func hearEverythingQuietly() {
         listening?.cancel()
+        isListening = true
         listening = Task { [weak self] in
             var batches = 0
             while !Task.isCancelled {
@@ -173,6 +178,7 @@ import Workshop
                 batches += 1
                 if batches % 8 == 0 { self.save() }   // so that quitting early does not start it over
             }
+            self?.isListening = false
             self?.save()
         }
     }
@@ -196,12 +202,12 @@ import Workshop
         parts = found.sorted { $0.path < $1.path }
         count = Set(parts.map(Self.identity)).count
         shelves = Dictionary(grouping: parts, by: \.source)
-            .map { Shelf(source: $0.key, parts: Self.unique($0.value).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) }
+            .map { Shelf(source: $0.key, parts: Self.unique($0.value).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) }
             .sorted { $0.parts.count != $1.parts.count ? $0.parts.count > $1.parts.count : $0.source.name < $1.source.name }
     }
 
     /// Apps ship the same recording in several formats, and share theirs with each other. One name and one length is one sound.
-    private nonisolated static func identity(_ p: Part) -> String { "\(p.name)|\(Int((p.features.duration * 20).rounded()))" }
+    private nonisolated static func identity(_ p: Part) -> String { "\(p.name)|\(Int((p.seconds * 20).rounded()))" }
     private nonisolated static func unique(_ parts: [Part]) -> [Part] {
         var seen = Set<String>()
         return parts.filter { seen.insert(identity($0)).inserted }

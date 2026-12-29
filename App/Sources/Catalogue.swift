@@ -17,7 +17,7 @@ struct Catalogue: View {
         // Names first, then apps, then what the sound resembles.
         var ranked: [[Part]] = [[], [], []]
         for p in bench.library.shelves.lazy.flatMap(\.parts) {
-            let name = p.name.lowercased(), app = name + " " + p.source.name.lowercased()
+            let name = (p.title + " " + p.name).lowercased(), app = name + " " + p.source.name.lowercased()
             if words.allSatisfy({ name.contains($0) }) { ranked[0].append(p) } else if words.allSatisfy({ app.contains($0) }) { ranked[1].append(p) } else if let r = verdicts[p.path]?.resembles, !r.isEmpty {
                 let all = app + " " + r.map(Plain.searchable).joined(separator: " ")
                 if words.allSatisfy({ all.contains($0) }) { ranked[2].append(p) }
@@ -46,7 +46,8 @@ struct Catalogue: View {
             let found = hits
             if query.isEmpty { shelves } else if found.isEmpty { nothing } else { results(found) }
 
-            Text("Pick a sound to hear it, then press the key it should live on. Drop an app here to use only its sounds.")
+            Text(bench.library.isListening && !query.isEmpty ? "Still listening to \(max(1, bench.library.count - bench.library.verdicts.count).formatted()) sounds. More may turn up by what they sound like."
+                 : "Pick a sound to hear it, then press the key it should live on. Drop an app here to use only its sounds.")
                 .font(.system(size: 12)).lineSpacing(2).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16).padding(.vertical, 12)
         }
@@ -93,6 +94,10 @@ struct Catalogue: View {
         List(parts, selection: $selection) { row($0, showsSource: true) }.focused($isListing).listStyle(.sidebar).scrollContentBackground(.hidden)
     }
 
+    static func length(_ s: Double) -> String {
+        s < 0.995 ? "\(max(1, Int(s * 1000))) ms" : s < 59.95 ? String(format: "%.1f s", s) : String(format: "%d:%02d", Int(s.rounded()) / 60, Int(s.rounded()) % 60)
+    }
+
     private var nothing: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Nothing by that name").font(.stamped(18)).foregroundStyle(Color.ink)
@@ -107,22 +112,23 @@ struct Catalogue: View {
         guard !words.isEmpty, let r = bench.library.verdicts[p.path]?.resembles else { return nil }
         let app = "\(p.name) \(p.source.name)".lowercased()
         guard !words.allSatisfy({ app.contains($0) }), let hit = r.first(where: { l in words.contains { Plain.searchable(l).contains($0) } }) else { return nil }
-        return "Sounds like \(Plain.words(hit))"
+        return "\(p.source.name), like \(Plain.words(hit))"
     }
 
     private func row(_ p: Part, showsSource: Bool) -> some View {
         let isPicked = selection == p.path, soft = isPicked ? Color.bed.opacity(0.85) : .inkSoft
         return HStack(spacing: 8) {
-            SoundDisc(part: p, size: 26, turns: isPicked ? 1 : 0)
+            SoundDisc(part: p, size: 26, turns: isPicked ? 1 : 0, isInverted: isPicked)
             VStack(alignment: .leading, spacing: 1) {
-                Text(p.name).foregroundStyle(isPicked ? Color.bed : .ink).lineLimit(1).truncationMode(.middle)
+                Text(p.title).foregroundStyle(isPicked ? Color.bed : .ink).lineLimit(1).truncationMode(.middle)
                 if showsSource { Text(reason(p) ?? "From \(p.source.name)").font(.system(size: 11)).foregroundStyle(soft).lineLimit(1) }
             }
             Spacer(minLength: 6)
-            Text(p.features.duration < 0.995 ? "\(Int(p.features.duration * 1000)) ms" : String(format: "%.1f s", p.features.duration))
+            Text(Self.length(p.seconds))
                 .font(.system(size: 11)).monospacedDigit().foregroundStyle(soft)
         }
         .listRowBackground(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isPicked ? Color.ink : .clear).padding(.horizontal, 10))
+        .help(p.fileName)
         .draggable(URL(fileURLWithPath: p.path))
         .contextMenu {
             Button("Use Only \(p.source.name)") { bench.use(only: p.source) }

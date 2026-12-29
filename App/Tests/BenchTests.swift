@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 import Workshop
@@ -188,5 +189,115 @@ import Workshop
         try Data("x".utf8).write(to: mac.root.appending(path: "a.txt"))
         b.take([mac.root.appending(path: "a.txt")], at: 1)
         #expect(await until { b.notice?.isProblem == true })
+    }
+
+    // MARK: Found by the bug hunt
+
+    private func pegs(_ b: Bench) -> Int { b.groove.lanes.joined().compactMap { $0 }.count }
+
+    @Test func aLostLibraryDoesNotCostTheBench() async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open()
+        a.toggleKept(3); a.setTempo(133); a.rememberNow()
+        let mine = a.state
+        try await Task.sleep(for: .milliseconds(300))
+        try Data("damaged".utf8).write(to: mac.support.appending(path: "parts.json"))
+        let b = mac.bench(); await b.open()
+        #expect(b.state == mine)
+    }
+
+    @Test func anAppDroppedDuringTheSearchStays() async throws {
+        let mac = try PretendMac(sounds: 160), away = try PretendMac(apps: ["Mine"], sounds: 12), b = mac.bench()
+        let opening = Task { await b.open() }
+        b.take([away.apps.appending(path: "Mine.app")], at: nil)
+        await opening.value
+        #expect(await until { b.scope?.name == "Mine" })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(b.scope?.name == "Mine"); #expect(b.kit.parts.allSatisfy { $0?.source.name == "Mine" })
+    }
+
+    @Test func aFolderOfKnownAppsNeverEmptiesTheBench() async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open()
+        a.take([mac.apps], at: nil)
+        #expect(await until { a.scope?.name == "Apps" })
+        a.rememberNow(); try await Task.sleep(for: .milliseconds(600))
+        let b = mac.bench(); await b.open(); b.newParts()
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(b.isReady); #expect(b.kit.parts.allSatisfy { $0 != nil })
+    }
+
+    @Test func undoNeverLeadsBackToNothing() async throws {
+        let mac = try PretendMac(apps: []), b = mac.bench(); await b.open()
+        try mac.install("Late", sounds: 5, seed: 9)
+        b.take([mac.apps.appending(path: "Late.app")], at: nil)
+        #expect(await until { b.isReady })
+        b.performUndo()
+        #expect(b.isReady)
+    }
+
+    @Test func undoTakesBackOnlyWhatWasPlayed() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open(); b.clearGroove()
+        let before = b.kit, tempo = b.groove.tempo
+        b.toggleRecording()
+        guard b.isRunning else { return }        // no output device on this machine
+        b.newParts()
+        #expect(await until { b.kit != before })
+        let fresh = b.kit
+        b.strike(0)
+        #expect(await until { pegs(b) == 1 })
+        b.setTempo(tempo + 5)
+        b.strike(11); b.strike(22)
+        #expect(await until { pegs(b) == 3 })
+        b.stop()
+        b.performUndo(); #expect(pegs(b) == 1); #expect(b.groove.tempo == tempo + 5)
+        b.performUndo(); #expect(pegs(b) == 1); #expect(b.groove.tempo == tempo)
+        b.performUndo(); #expect(pegs(b) == 0); #expect(b.kit == fresh)
+        b.performUndo(); #expect(b.kit == before)
+    }
+
+    @Test func theLastAppAskedForWins() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open()
+        func source(_ n: String) -> Source { b.library.shelves.first { $0.source.name == n }!.source }
+        await b.library.hear(b.library.pool(source("Beta")))
+        b.use(only: source("Alpha")); await Task.yield(); b.use(only: source("Beta"))
+        #expect(await until { b.scope?.name == "Beta" })
+        try await Task.sleep(for: .seconds(2))
+        #expect(b.scope?.name == "Beta")
+    }
+
+    @Test func theMachineKeepsMovingAfterTheOutputChanges() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open(); b.start()
+        guard b.isRunning else { return }
+        #expect(await until { b.stage.playhead >= 0 })
+        b.audio.engine.stop()
+        try await Task.sleep(for: .milliseconds(100))
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: b.audio.engine)
+        try await Task.sleep(for: .milliseconds(200))
+        let at = b.stage.playhead
+        #expect(await until(3) { b.stage.playhead != at })
+        b.stop()
+    }
+
+    @Test func foldersWithOneNameLiveSideBySide() async throws {
+        let mac = try PretendMac(), one = try PretendMac(apps: ["X"], sounds: 6), two = try PretendMac(apps: ["Y"], sounds: 6), b = mac.bench(); await b.open()
+        for m in [one, two] {
+            b.take([m.apps], at: nil)
+            #expect(await until { b.scope?.path == m.apps.resolvingSymlinksInPath().path })
+        }
+        #expect(b.library.shelves.filter { $0.source.name == "Apps" }.count == 2); #expect(b.library.parts.count == 102)
+    }
+
+    @Test func aStrangeGrooveNameCannotLeaveItsFolder() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        for name in ["../../../Documents/My Song", "a/b:c", "..", ""] {
+            var g = b.groove; g.name = name
+            let f = mac.root.appending(path: "in.workorder")
+            try WorkOrder(groove: g, kit: b.kit, scope: nil).encoded().write(to: f)
+            b.openWorkOrder(f)
+            #expect(await until { b.groove.name == name })
+            let u = try #require(Panels.letter(b)), folder = u.deletingLastPathComponent()
+            #expect(folder.lastPathComponent.hasPrefix("Shared ")); #expect(u.pathExtension == "workorder")
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 1)
+            try FileManager.default.removeItem(at: folder)
+        }
     }
 }

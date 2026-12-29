@@ -120,14 +120,21 @@ public struct Part: Codable, Sendable, Identifiable, Hashable {
     public var bytes: Int
     public var source: Source
     public var features: Features
+    /// Seconds in the whole file, when that is more than the analyser reads.
+    public var length: Double?
+    /// How long the sound is, for people.
+    public var seconds: Double { max(length ?? 0, features.duration) }
 
     public init(path: String, bytes: Int, source: Source, features: Features) {
         self.path = path; self.bytes = bytes; self.source = source; self.features = features
+        if features.onset + features.duration > Analyzer.readSeconds - 0.1 { length = AudioIO.seconds(path) }
     }
 
     public var fileName: String { (path as NSString).lastPathComponent }
     /// The name its developer gave it, untouched apart from the extension.
     public var name: String { (fileName as NSString).deletingPathExtension }
+    /// The same, fit for people.
+    public var title: String { Title.of(name) }
 
     public static func == (a: Part, b: Part) -> Bool { a.id == b.id }
     public func hash(into h: inout Hasher) { h.combine(id) }
@@ -136,7 +143,7 @@ public struct Part: Codable, Sendable, Identifiable, Hashable {
 /// The app or system component a sound was buried in.
 public struct Source: Codable, Sendable, Identifiable, Hashable {
     /// Parts of the system are spread over several bundles with one name; to a person they are one place.
-    public var id: String { isApp ? path : "part of macOS: " + name }
+    public var id: String { !isApp && (path.hasPrefix("/System/") || path.hasPrefix("/Library/")) ? "part of macOS: " + name : path }
     public var name: String
     /// Path of the outermost bundle, used for its icon and for "Reveal in Finder".
     public var path: String

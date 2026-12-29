@@ -2,6 +2,10 @@ import AVFoundation
 import Accelerate
 
 public enum AudioIO {
+    static func seconds(_ path: String) -> Double? {
+        (try? AVAudioFile(forReading: URL(fileURLWithPath: path))).map { Double($0.length) / $0.processingFormat.sampleRate }
+    }
+
     /// Decodes to mono. Returns nil for anything unreadable, empty or silent.
     public static func mono(_ path: String, seconds: Double) -> (samples: [Float], rate: Double)? {
         guard let f = try? AVAudioFile(forReading: URL(fileURLWithPath: path)) else { return nil }

@@ -4,7 +4,7 @@ import Workshop
 /// A cam drawn small, for lists and notes. The bench draws its own in Metal.
 struct Disc: View {
     var cam: Cam
-    var family: Family
+    var metal: Color
 
     static func color(_ f: Family) -> Color {
         let h: UInt32 = [0xD9A21B, 0xB9BFC3, 0xC93A22, 0x2B62A8, 0x2F8A5B][f.rawValue]
@@ -27,27 +27,44 @@ struct Disc: View {
     }
 
     var body: some View {
-        let base = Self.color(family), lit = base.mix(with: .white, by: 0.42), dim = base.mix(with: .black, by: 0.18)
-        Outline(cam: cam)
-            .fill(AngularGradient(colors: [dim, lit, base, dim, lit, base, dim], center: .center, angle: .degrees(-60)))
-            .overlay { Outline(cam: cam).stroke(base.mix(with: .black, by: 0.35), lineWidth: 0.5) }
-            .overlay { GeometryReader { g in Circle().fill(.black.opacity(0.55)).frame(width: g.size.width * 0.13, height: g.size.width * 0.13).position(x: g.size.width / 2, y: g.size.height / 2) } }
-            .accessibilityHidden(true)
+        let lit = metal.mix(with: .white, by: 0.42), dim = metal.mix(with: .black, by: 0.18)
+        let turned = AngularGradient(colors: [dim, lit, metal, dim, lit, metal, dim], center: .center, angle: .degrees(-60))
+        GeometryReader { g in
+            let w = g.size.width, middle = CGPoint(x: w / 2, y: g.size.height / 2)
+            if w < 50 { Outline(cam: cam).fill(turned) } else {
+                // Large enough to show how it was made: a chamfer, the marks of the lathe, and the screw that holds it.
+                Outline(cam: cam).fill(turned.shadow(.inner(color: .white.opacity(0.7), radius: 0.6, x: 0.9, y: 1.1)).shadow(.inner(color: .black.opacity(0.45), radius: 1, x: -1, y: -1.2)))
+                    .shadow(color: .black.opacity(0.35), radius: 3, x: 1.5, y: 2.5)
+                ForEach(2..<7) { i in Circle().stroke(.black.opacity(0.10), lineWidth: 0.7).frame(width: w * CGFloat(i) * 0.13).position(middle) }
+                    .mask { Outline(cam: cam) }
+            }
+            Outline(cam: cam).stroke(metal.mix(with: .black, by: 0.35), lineWidth: 0.5)
+            Circle().fill(Color(white: 0.16)).frame(width: w * 0.13, height: w * 0.13).position(middle)
+            if w >= 50 { Capsule().fill(Color(white: 0.62)).frame(width: w * 0.09, height: w * 0.022).rotationEffect(.degrees(-38)).position(middle) }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Where the outline begins, measured from the top of the frame.
+    static func start(of cam: Cam, in size: CGFloat) -> CGFloat {
+        size / 2 * (1 - CGFloat(CamBaker.core + CamBaker.reach * (cam.radius.first ?? 0)) / CGFloat(CamBaker.core + CamBaker.reach))
     }
 }
 
 /// The disc of any sound on this Mac, cut when it is first looked at. Turns once when `turns` changes.
+/// It is bare metal: a sound gets its colour, and its final cut, from the row it is put on.
 struct SoundDisc: View {
     var part: Part
     var size: CGFloat
     var turns = 0
-    @State private var cut: Cutter.Blank?
+    var isInverted = false
+    @State private var cut: Cam?
     @State private var angle = 0.0
 
     var body: some View {
         ZStack {
             if let cut {
-                Disc(cam: cut.cam, family: cut.family).rotationEffect(.degrees(angle)).transition(.opacity)
+                Disc(cam: cut, metal: isInverted ? .bed.mix(with: .ink, by: 0.18) : .ink.mix(with: .bed, by: 0.30)).rotationEffect(.degrees(angle)).transition(.opacity)
             } else {
                 Circle().fill(Color.ink.opacity(0.12)).padding(size * 0.3)
             }
@@ -75,16 +92,15 @@ struct SoundDisc: View {
 
 /// Measures outlines off the main thread and remembers them.
 @MainActor final class Cutter {
-    struct Blank: Sendable { var cam: Cam; var family: Family }
     static let shared = Cutter()
-    private var done: [String: Blank] = [:]
+    private var done: [String: Cam] = [:]
 
-    func ready(_ p: Part) -> Blank? { done[p.path] }
+    func ready(_ p: Part) -> Cam? { done[p.path] }
 
-    func cut(_ p: Part) async -> Blank? {
+    func cut(_ p: Part) async -> Cam? {
         if let d = done[p.path] { return d }
         let made = await Task.detached(priority: .userInitiated) {
-            Machinist.original(p).map { Blank(cam: $0.cam, family: p.features.bestFamily) }
+            Machinist.original(p)?.cam
         }.value
         if done.count > 3000 { done.removeAll() }
         done[p.path] = made

@@ -7,7 +7,9 @@ import Workshop
     let mixer = Mixer()
     private(set) var failure: String?
     var onFailureChange: (() -> Void)?
-    private let engine = AVAudioEngine()
+    /// The output changed and the engine was started again.
+    var onRestart: (() -> Void)?
+    let engine = AVAudioEngine()
     private var node: AVAudioSourceNode?
     private var observer: (any NSObjectProtocol)?
     private var lastUse = ContinuousClock.now
@@ -67,7 +69,7 @@ import Workshop
     private func deviceChanged() {
         guard !engine.isRunning else { return }
         let recent = ContinuousClock.now - lastUse < .seconds(12)
-        if recent { wake() }
+        if recent { wake(); onRestart?() }
     }
 
     private func report(_ text: String?) {

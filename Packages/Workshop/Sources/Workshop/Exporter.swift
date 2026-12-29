@@ -3,7 +3,7 @@ import AVFoundation
 public enum Exporter {
     /// Writes 24-bit WAV or AAC, chosen by the extension.
     public static func write(left: [Float], right: [Float], to url: URL) throws {
-        let aac = url.pathExtension.lowercased() == "m4a"
+        let aac = ["m4a", "mp4"].contains(url.pathExtension.lowercased())
         var settings: [String: Any] = [AVSampleRateKey: Machinist.rate, AVNumberOfChannelsKey: 2]
         if aac {
             settings[AVFormatIDKey] = kAudioFormatMPEG4AAC

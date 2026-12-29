@@ -14,6 +14,7 @@ extension Color {
     static let bed = pair(0xB0C0B7, 0x23332E)
     static let drawer = pair(0xA3B4AB, 0x1C2A26)
     static let record = pair(0xA8260F, 0xFF7A5C)
+    static let onRecord = pair(0xFFFFFF, 0x1C2A26)
 }
 
 /// The two display settings the bench draws differently for.
@@ -42,13 +43,14 @@ extension Font {
 struct Legend: View {
     var text: String
     var inverted = false
+    var on = Color.bed
     @Environment(\.enlarge) private var z
     var body: some View {
         Text(text)
             .font(.system(size: 11 * z, weight: .medium)).lineLimit(1).fixedSize()
-            .foregroundStyle(inverted ? Color.bed : .inkSoft)
+            .foregroundStyle(inverted ? on : .inkSoft)
             .padding(.horizontal, 6).padding(.vertical, 2)
-            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(inverted ? Color.bed.opacity(0.5) : Color.inkSoft.opacity(0.45), lineWidth: 1) }
+            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(inverted ? on.opacity(0.5) : Color.inkSoft.opacity(0.45), lineWidth: 1) }
             .accessibilityHidden(true)
     }
 }
@@ -56,12 +58,14 @@ struct Legend: View {
 struct PlateButtonStyle: ButtonStyle {
     var filled = false
     var tint = Color.ink
-    func makeBody(configuration: Configuration) -> some View { Plate(configuration: configuration, filled: filled, tint: tint) }
+    var on = Color.bed
+    func makeBody(configuration: Configuration) -> some View { Plate(configuration: configuration, filled: filled, tint: tint, on: on) }
 
     private struct Plate: View {
         let configuration: Configuration
         var filled: Bool
         var tint: Color
+        var on: Color
         @State private var isOver = false
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.accessibilityReduceMotion) private var calm
@@ -69,7 +73,7 @@ struct PlateButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(.stamped(16 * z))
-                .foregroundStyle(filled ? Color.bed : tint)
+                .foregroundStyle(filled ? on : tint)
                 .padding(.horizontal, 13 * z).frame(height: 36 * z)
                 .background { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.opacity(filled ? (isOver ? 0.88 : 1) : (configuration.isPressed ? 0.18 : isOver ? 0.10 : 0))) }
                 .contentShape(RoundedRectangle(cornerRadius: 9))

@@ -72,13 +72,15 @@ public struct Prospector: Sendable {
         "ScreenReader": "VoiceOver", "ToneLibrary": "Ringtones", "AccessibilitySharedSupport": "Accessibility",
         "TelephonyUtilities": "Phone Calls", "AssistantServices": "Siri", "SiriUI": "Siri", "SiriVOX": "Siri Setup",
         "HearingUtilities": "Hearing", "ConversationKit": "FaceTime Calls", "IMDaemonCore": "iMessage",
-        "ChatKit": "Messages Effects", "AXMediaUtilities": "Sound Actions", "UIKitCore": "UIKit",
+        "ChatKit": "Messages Effects", "AXMediaUtilities": "Sound Actions", "UIKitCore": "Keyboard and Power", "UIKit": "Keyboard and Power",
         "AudioPasscode": "Audio Passcode", "PowerChime": "Power Chime", "HeadGestures": "Head Gestures",
         "SecurityInterface": "Security", "Slideshows": "Slideshows",
         "PhotosUICore": "Photos", "SiriMessagesUICommon": "Siri", "HomeKitDaemon": "Home", "PersonalAudio": "Personal Audio",
         "SafetyMonitor": "Check In", "HeadphoneSettingsUI": "Headphones", "CallIntelligenceRuntime": "Call Screening",
         "WorkoutAnnouncements": "Workouts", "FindMyDevice": "Find My", "ActionKit": "Shortcuts", "SSMenuAgent": "Screen Sharing",
         "ScreensharingAgent": "Screen Sharing", "Sharing": "AirDrop", "HearingModeService_Private": "Hearing",
+        "AXImageExplorerServer": "Image Descriptions", "_JetEngine_SwiftUI": "App Store", "AccessibilitySupport": "Accessibility", "WorkflowEditor": "Shortcuts",
+        "FaceTimeNotificationUI": "FaceTime Calls", "HeadphoneCommonUIKit": "Headphones", "PHASE": "Spatial Audio", "Quartz": "Image Kit",
     ]
 
     /// Names the outermost bundle a file lives in.
@@ -99,7 +101,7 @@ public struct Prospector: Sendable {
             guard let dot = c.lastIndex(of: ".") else { continue }
             let ext = c[c.index(after: dot)...]
             let base = String(c[..<dot])
-            if ext == "app" { return Source(name: base, path: acc, isApp: true) }
+            if ext == "app" { return Source(name: path.hasPrefix("/System/Library/") ? friendly[base] ?? base : base, path: acc, isApp: true) }
             if ["framework", "bundle", "component", "prefPane", "appex", "axuiservice", "xpc", "plugin"].contains(ext) {
                 return Source(name: friendly[base] ?? base, path: acc, isApp: false)
             }

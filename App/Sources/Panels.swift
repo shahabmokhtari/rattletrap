@@ -31,17 +31,25 @@ import Workshop
         show(p) { if $0 == .OK, let u = p.url { b.save(to: u) } }
     }
     static func share(_ b: Bench) {
-        let u = FileManager.default.temporaryDirectory.appending(path: "\(b.groove.name).workorder")
-        guard let d = try? b.workOrder().encoded(), (try? d.write(to: u, options: .atomic)) != nil, let v = NSApp.windows.first(where: { $0.identifier?.rawValue == "bench" })?.contentView else {
+        guard let u = letter(b), let v = NSApp.windows.first(where: { $0.identifier?.rawValue == "bench" })?.contentView else {
             b.say(.problem("Not shared", "The work order could not be prepared."), for: 6); return
         }
         NSSharingServicePicker(items: [u]).show(relativeTo: NSRect(x: v.bounds.midX, y: v.isFlipped ? 60 : v.bounds.maxY - 60, width: 1, height: 1), of: v, preferredEdge: .minY)
+    }
+    /// A copy to give away, in a folder of its own. The name may have come from a stranger's file, so it must not lead anywhere.
+    static func letter(_ b: Bench) -> URL? {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Shared \(UUID().uuidString)")
+        let name = String(b.groove.name.map { "/:\\\0".contains($0) ? " " : $0 }.drop { $0 == "." || $0 == " " }.prefix(60))
+        let u = folder.appending(path: "\(name.isEmpty ? "Groove" : name).workorder")
+        guard let d = try? b.workOrder().encoded(), (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
+              (try? d.write(to: u)) != nil else { return nil }
+        return u
     }
     static func export(_ b: Bench) {
         let p = NSSavePanel(), choice = ExportChoice()
         p.allowedContentTypes = [.wav]
         p.nameFieldStringValue = b.groove.name
-        let box = NSHostingView(rootView: ExportOptions(choice: choice, seconds: b.groove.length) { [weak p] in p?.allowedContentTypes = [$0 ? .mpeg4Audio : .wav] })
+        let box = NSHostingView(rootView: ExportOptions(choice: choice, seconds: b.groove.length) { [weak p] in p?.allowedContentTypes = [$0 ? UTType("com.apple.m4a-audio") ?? .mpeg4Audio : .wav] })
         box.setFrameSize(box.fittingSize)
         p.accessoryView = box
         show(p) { if $0 == .OK, let u = p.url { b.export(to: u, loops: choice.loops) } }

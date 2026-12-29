@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 @testable import Workshop
@@ -134,4 +135,43 @@ import Testing
         #expect(sounds.contains { $0.path.hasSuffix("Sosumi.aiff") })
         #expect(sounds.allSatisfy { Analyzer.analyze(path: $0.path) != nil })
     }
+
+    /// Apple's analyser brings the app down at these rates if it is given the sound as it is.
+    @Test(arguments: [UInt32(352_800), 384_000, 768_000]) func veryHighSampleRatesAreHeardSafely(_ rate: UInt32) throws {
+        let dir = try TempDir(); defer { dir.remove() }
+        var d = Data()
+        func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        let n = 80_000
+        d.append(Data("RIFF".utf8)); put(UInt32(36 + n * 2)); d.append(Data("WAVEfmt ".utf8)); put(UInt32(16)); put(UInt16(1)); put(UInt16(1))
+        put(rate); put(rate * 2); put(UInt16(2)); put(UInt16(16)); d.append(Data("data".utf8)); put(UInt32(n * 2))
+        for i in 0..<n { put(Int16(sin(Double(i) * 0.02) * 20000 * exp(-Double(i) / 30_000))) }
+        let url = dir.url.appending(path: "fast.wav"); try d.write(to: url)
+        let f = try #require(Analyzer.analyze(path: url.path))
+        let p = Part(path: url.path, bytes: d.count, source: Prospector.source(of: url.path), features: f)
+        #expect(Hearing.listen(to: p) != nil); #expect(Machinist.machine(p, forKey: 22) != nil)
+    }
+
+    @Test func longSoundsSayHowLongTheyAre() throws {
+        let dir = try TempDir(); defer { dir.remove() }
+        let long = try dir.part("long.wav", tone(300, seconds: 9, decay: 0.1)), short = try dir.part("short.wav", tone(300, seconds: 0.5))
+        #expect(abs(long.seconds - 9) < 0.01); #expect(short.seconds < 0.51)
+    }
+
+    @Test func compressedExportsAreCompressed() throws {
+        let dir = try TempDir(); defer { dir.remove() }
+        for ext in ["m4a", "mp4"] {
+            let u = dir.url.appending(path: "x.\(ext)"), x = tone(400, seconds: 1)
+            try Exporter.write(left: x, right: x, to: u)
+            #expect(try AVAudioFile(forReading: u).fileFormat.settings[AVFormatIDKey] as? UInt32 == kAudioFormatMPEG4AAC)
+        }
+    }
+
+    @Test(arguments: [
+        ("end_call_tone_cept", "End Call Tone Europe"), ("axloadcomplete", "Load Complete"), ("Siri+ Buddy V1 A 240321_ML", "Siri+ Buddy A"),
+        ("Tri-Tone", "Tri-Tone"), ("Mail Fetch Error", "Mail Fetch Error"), ("Arpeggio-EncoreInfinitum", "Arpeggio"), ("connect_power-D52-D53-D54", "Connect Power"),
+        ("msosndCmdbarUndock", "Toolbar Undock"), ("ObjectOutOfView", "Object Out of View"), ("SpeechOn", "Speech On"), ("ringtone-you-would-be-glad-to-know", "Ringtone You Would Be Glad to Know"),
+        ("seagulls-chatting-385", "Seagulls Chatting"), ("intro-ja-J152", "Intro Japanese"), ("intro-ro-BBBAA77A32-C4EBFEA440", "Intro Romanian"), ("SoundTrack-Superhero3", "Sound Track Superhero 3"),
+        ("MU_Trans38to60", "Trans 38 to 60"), ("vc~callwaitingring", "Call Waiting Ring"), ("goodbye", "Goodbye"), ("200312_ch_FPO-D52-D53-D54", "Unnamed Sound"), ("", "Unnamed Sound"), ("音", "音"), ("A1", "A1"),
+        ("Glass", "Glass"), ("marimba.05", "Marimba 05"), ("buttonUpOff", "Button Up Off"), ("mic_open-Announce", "Mic Open"), ("Telephone Ringing 01", "Telephone Ringing 01"),
+    ]) func fileNamesBecomeTitles(_ file: String, _ title: String) { #expect(Title.plain(file) == title) }
 }

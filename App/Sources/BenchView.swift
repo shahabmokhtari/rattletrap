@@ -13,7 +13,7 @@ struct BenchView: View {
                 let plan = BenchLayout(size: geo.size), z = plan.enlarge
                 ZStack(alignment: .topLeading) {
                     Stage(bench: bench, letters: letters, version: bench.undoVersion, isBesideCatalogue: bench.isCatalogueOpen, dragged: $dragged)
-                    Lettering(plan: plan, letters: letters, shown: bench.notice == nil && bench.held == nil ? bench.shown : nil)
+                    Lettering(plan: plan, letters: letters, isAsking: bench.held != nil, shown: bench.notice == nil && bench.held == nil ? bench.shown : nil)
                     Nameplate(bench: bench, letters: letters, dragged: dragged)
                         .frame(width: plan.width, height: 64 * z, alignment: .topLeading)
                         .offset(x: plan.left, y: max(40, plan.bedTop - 22 * z - 62 * z))
@@ -49,7 +49,19 @@ struct BenchView: View {
 
     init() { Self.current = self }
 
+    /// The catalogue may have been opened or closed in full screen, where the window could not follow.
+    func leftFullScreen() {
+        guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue == "bench" }) else { return }
+        if isShown, !didWiden { slide(open: true) } else if !isShown, didWiden {
+            didWiden = false
+            var f = w.frame
+            f.size.width = max(820, f.width - Self.width)
+            w.setFrame(f, display: true)
+        }
+    }
+
     /// Gives the window its own width back before it is remembered, or it would grow with every launch.
+    static func leftFullScreen() { current?.leftFullScreen() }
     static func tuckIn() {
         guard let d = current, d.isShown, d.didWiden, let w = NSApp.windows.first(where: { $0.identifier?.rawValue == "bench" }), !w.styleMask.contains(.fullScreen) else { return }
         w.contentMinSize.width = 820
@@ -79,6 +91,7 @@ struct BenchView: View {
             // The user may have resized the window since.
             if !isSliding { narrow = max(820, f.width - Self.width) }
             f.size.width = narrow
+            didWiden = false
         }
         benchWidth = narrow
         NSAnimationContext.runAnimationGroup { c in
@@ -99,13 +112,15 @@ struct BenchView: View {
 private struct Lettering: View {
     var plan: BenchLayout
     var letters: [String]
+    /// Every key is a possible answer.
+    var isAsking = false
     /// The key the nameplate is talking about.
     var shown: Int?
     var body: some View {
         Canvas { g, _ in
             let size = max(11, plan.pitch * 0.148)
             for k in 0..<keyCount {
-                let c = plan.well(k), at = CGPoint(x: c.x - plan.pitch * 0.435, y: c.y + plan.pitch * 0.385), isShown = k == shown
+                let c = plan.well(k), at = CGPoint(x: c.x - plan.pitch * 0.435, y: c.y + plan.pitch * 0.385), isShown = isAsking || k == shown
                 if isShown { g.fill(Path(roundedRect: CGRect(x: at.x - size * 0.68, y: at.y - size * 0.68, width: size * 1.36, height: size * 1.36), cornerRadius: size * 0.32), with: .color(.ink)) }
                 // Commas and full stops would be specks at the size of a letter.
                 let isSpeck = letters[k].count == 1 && ",.;:'`\"-".contains(letters[k]), font = Font.stamped(isSpeck ? size * 1.7 : size)
@@ -134,11 +149,11 @@ struct Nameplate: View {
         let lib = bench.library
         if let dragged { return Words(title: dragged, line: "Let go to put it on the bench.") }
         if let name = bench.isStripping { return Words(title: name, line: "Opening it up to look for sounds.") }
-        if lib.phase == .looking { return Words(title: lib.passing?.name ?? "Looking for sounds", line: lib.passing.map { "Found in \($0.source.name). Nothing leaves this Mac." } ?? "Going through the apps on this Mac. Nothing leaves it.", icon: lib.passing?.source) }
+        if lib.phase == .looking { return Words(title: lib.passing?.title ?? "Looking for sounds", line: lib.passing.map { "Found in \($0.source.name). Nothing leaves this Mac." } ?? "Going through the apps on this Mac. Nothing leaves it.", icon: lib.passing?.source) }
         if let n = bench.notice { return Words(title: n.title, line: n.line, isProblem: n.isProblem) }
-        if let held = bench.held { return Words(title: held.name, line: "Press the key it should live on, or Escape to put it back.", icon: held.source) }
+        if let held = bench.held { return Words(title: held.title, line: "Press the key it should live on. It will be cut to fit. Escape puts it back.", short: "Press the key it should live on.", icon: held.source) }
         if let k = bench.shown, let p = bench.kit.parts[k] {
-            return Words(title: p.name, line: describe(p, key: k), icon: p.source, key: k)
+            return Words(title: p.title, line: describe(p, key: k), icon: p.source, key: k)
         }
         if !bench.isReady { return Words(title: "Percussive Maintenance", line: bench.stage.parts.contains { $0.hasCam } ? "Choosing forty of \(lib.count.formatted()) sounds." : "Getting the sounds out.") }
         if let only = bench.scope, let n = lib.shelves.first(where: { $0.source == only })?.parts.count {
@@ -177,7 +192,7 @@ struct Nameplate: View {
                 SourceIcon(source: icon, size: 62 * z).padding(.leading, -6 * z).padding(.top, -4 * z)
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(w.title).font(.stamped(34 * z)).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.6)
+                Text(w.title).font(.stamped(34 * z)).help(w.key.flatMap { bench.kit.parts[$0]?.fileName } ?? w.title).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.6)
                     .accessibilityLabel(w.key.map { "\(letters[$0]): \(w.title)" } ?? w.title)
                 HStack(spacing: 5) {
                     if w.isProblem { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12 * z)).foregroundStyle(Color.ink) }
@@ -216,7 +231,7 @@ private struct Whereabouts: View {
             } else if bench.isReady {
                 Button { bench.isCatalogueOpen.toggle() } label: {
                     HStack(spacing: 8) {
-                        Text(bench.scope.map { "Only \($0.name)" } ?? "Catalogue")
+                        Text(scopeLine ?? "Catalogue")
                         Image(systemName: "sidebar.trailing").font(.system(size: 14 * z, weight: .medium))
                     }
                 }
@@ -237,6 +252,12 @@ private struct Whereabouts: View {
         .fixedSize()
         .animation(Comfort.isCalm ? nil : .easeOut(duration: 0.35), value: bench.hint)
     }
+    /// Kept sounds from elsewhere stay on the bench, and the label must not deny it.
+    private var scopeLine: String? {
+        guard let s = bench.scope else { return nil }
+        let others = bench.kit.parts.compactMap { $0 }.count { $0.source != s }
+        return others == 0 ? "Only \(s.name)" : "\(s.name) and \(others) \(others == 1 ? "other" : "others")"
+    }
     private var newcomerLine: String? {
         let n = bench.library.newcomers
         guard let first = n.first else { return nil }
@@ -255,12 +276,16 @@ struct LineButtonStyle: ButtonStyle {
 
 private struct Controls: View {
     var bench: Bench
+    @Environment(\.enlarge) private var z
     var body: some View {
         // Shortcut legends are the first thing to go when room is short.
         ViewThatFits(in: .horizontal) {
             ControlRow(bench: bench, compact: false)
             ControlRow(bench: bench, compact: true)
             ControlRow(bench: bench, compact: true, tight: true)
+            // A small display with the catalogue open: smaller words, never cut ones.
+            ControlRow(bench: bench, compact: true, tight: true).environment(\.enlarge, z * 0.87)
+            ControlRow(bench: bench, compact: true, tight: true).environment(\.enlarge, z * 0.76)
         }
         .disabled(!bench.isReady)
         // Only the fade is animated; the words inside change at once.
@@ -277,7 +302,7 @@ private struct ControlRow: View {
         HStack(spacing: 9) {
             Image(systemName: bench.isRecording ? "record.circle.fill" : "record.circle").font(.system(size: 15 * z, weight: .medium))
             Text(word)
-            if !compact { Legend(text: "⌘R", inverted: bench.isRecording) }
+            if !compact { Legend(text: "⌘R", inverted: bench.isRecording, on: .onRecord) }
         }
         .fixedSize()
     }
@@ -296,7 +321,7 @@ private struct ControlRow: View {
                 // Always as wide as the longer word, so nothing beside it moves.
                 recordLabel("Recording").hidden().overlay(alignment: .leading) { recordLabel(bench.isRecording ? "Recording" : "Record") }
             }
-            .buttonStyle(PlateButtonStyle(filled: bench.isRecording, tint: bench.isRecording ? .record : .ink))
+            .buttonStyle(PlateButtonStyle(filled: bench.isRecording, tint: bench.isRecording ? .record : .ink, on: .onRecord))
             .help("Write what you play into the rail below").accessibilityAddTraits(bench.isRecording ? .isSelected : [])
             PlateMenu(help: "Save, share or export") {
                 Button("Save Work Order…") { Panels.save(bench) }

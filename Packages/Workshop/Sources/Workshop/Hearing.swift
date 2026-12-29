@@ -20,7 +20,9 @@ public final class Hearing: NSObject, SNResultsObserving, @unchecked Sendable {
     private static let vague: Set<String> = ["music", "silence", "speech", "sound_effect", "noise"]
 
     public static func listen(to part: Part) -> Verdict? {
-        guard let (raw, rate) = AudioIO.mono(part.path, seconds: 3) else { return nil }
+        guard var (raw, rate) = AudioIO.mono(part.path, seconds: 3) else { return nil }
+        // Apple's analyser does not refuse very high sample rates, it brings the app down.
+        if rate > 96_000 { raw = AudioIO.resample(raw, ratio: rate / 48_000); rate = 48_000 }
         // The model wants about a second; short sounds sit in silence.
         let x = raw + [Float](repeating: 0, count: max(0, Int(rate * 1.1) - raw.count))
         guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
