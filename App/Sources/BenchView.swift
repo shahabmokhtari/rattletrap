@@ -13,7 +13,7 @@ struct BenchView: View {
                 let plan = BenchLayout(size: geo.size), z = plan.enlarge
                 ZStack(alignment: .topLeading) {
                     Stage(bench: bench, letters: letters, version: bench.undoVersion, isBesideCatalogue: bench.isCatalogueOpen, dragged: $dragged)
-                    Lettering(plan: plan, letters: letters, isAsking: bench.held != nil, pointed: bench.pointed, shown: bench.notice == nil && bench.held == nil ? bench.shown : nil)
+                    Lettering(plan: plan, letters: letters, isAsking: bench.held != nil, pointed: bench.pointed, muted: bench.groove, pointedRow: bench.pointedRow, shown: bench.notice == nil && bench.held == nil ? bench.shown : nil)
                     Nameplate(bench: bench, letters: letters, dragged: dragged)
                         .frame(width: plan.width, height: 64 * z, alignment: .topLeading)
                         .offset(x: plan.left, y: max(40, plan.bedTop - 22 * z - 62 * z))
@@ -122,6 +122,8 @@ private struct Lettering: View {
     var isAsking = false
     /// The key of the peg under the pointer.
     var pointed: Int?
+    var muted: Groove
+    var pointedRow: Family?
     /// The key the nameplate is talking about.
     var shown: Int?
     var body: some View {
@@ -131,11 +133,12 @@ private struct Lettering: View {
                 let c = plan.well(k), at = CGPoint(x: c.x - plan.pitch * 0.435, y: c.y + plan.pitch * 0.385), isShown = isAsking || (pointed.map { $0 == k } ?? (k == shown))
                 if isShown { g.fill(Path(roundedRect: CGRect(x: at.x - size * 0.68, y: at.y - size * 0.68, width: size * 1.36, height: size * 1.36), cornerRadius: size * 0.32), with: .color(.ink)) }
                 // Commas and full stops would be specks at the size of a letter.
-                let isSpeck = letters[k].count == 1 && ",.;:'`\"-".contains(letters[k]), font = Font.stamped(isSpeck ? size * 2.2 : size)
-                g.draw(Text(letters[k]).font(font).foregroundStyle(isShown ? Color.bed : .ink), at: CGPoint(x: at.x, y: at.y - (isSpeck ? (letters[k] == ";" || letters[k] == ":" ? size * 0.18 : size * 0.58) : 0)))
+                let isSpeck = letters[k].count == 1 && ",.;:'`\"-".contains(letters[k]), isTall = ";:".contains(letters[k]), font = Font.stamped(isSpeck ? size * (isTall ? 1.55 : 2.2) : size)
+                g.draw(Text(letters[k]).font(font).foregroundStyle(isShown ? Color.bed : .ink), at: CGPoint(x: at.x, y: at.y - (isSpeck ? (isTall ? size * 0.16 : size * 0.58) : 0)))
             }
             for f in Family.allCases {
-                g.draw(Text(f.name).font(.stamped(min(24, max(12, plan.laneHeight * 0.52)))).foregroundStyle(Color.ink),
+                g.draw(Text(f.name).font(.stamped(min(24, max(12, plan.laneHeight * 0.52)))).foregroundStyle(muted.isMuted(f) ? Color.inkSoft : .ink)
+                    .strikethrough(muted.isMuted(f)).underline(f == pointedRow && !muted.isMuted(f)),
                        at: CGPoint(x: plan.left, y: plan.hole(f.rawValue, 0).y), anchor: .leading)
             }
         }
@@ -181,6 +184,8 @@ struct Nameplate: View {
         if let hz = Machinist.note(forKey: key), let made = bench.sound(key) {
             let played = Double(p.features.pitch) * made.ratio
             s += ", tuned to \(Self.note(played > 0 ? played : hz))"
+        } else if [.ticks, .snaps].contains(Family.of(key: key)), case let n = bench.kit.copy(key), n > 0 {
+            s += ", \(2 * n) semitones up"
         }
         return s
     }
@@ -239,7 +244,7 @@ private struct Whereabouts: View {
             } else if bench.isReady {
                 Button { bench.isCatalogueOpen.toggle() } label: {
                     HStack(spacing: 8) {
-                        Text(scopeLine ?? "Catalogue")
+                        Text("Catalogue")
                         Image(systemName: "sidebar.trailing").font(.system(size: 14 * z, weight: .medium))
                     }
                 }
@@ -248,12 +253,19 @@ private struct Whereabouts: View {
                 .accessibilityLabel(bench.isCatalogueOpen ? "Close catalogue" : "Open catalogue")
                 .accessibilityValue(bench.scope.map { "Using only \($0.name)" } ?? "\(bench.library.count) sounds")
                 .padding(.trailing, -13 * z)
-                if bench.scope != nil {
-                    Button { bench.use(only: nil) } label: { Text("Use everything again").underline(true, color: .inkSoft.opacity(0.5)) }.buttonStyle(LineButtonStyle())
+                if let row = bench.pointedRow {
+                    Text(bench.groove.isMuted(row) ? "Click to hear \(row.name.lowercased()) again" : "Click to mute \(row.name.lowercased())").font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
+                } else if let scopeLine {
+                    HStack(spacing: 10 * z) {
+                        Text(scopeLine).font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
+                        Button { bench.use(only: nil) } label: { Text("Use everything again").underline(true, color: .inkSoft.opacity(0.5)) }.buttonStyle(LineButtonStyle())
+                    }
                 } else if let line = newcomerLine {
                     Button { bench.tryNewcomers() } label: { Text(line).underline(true, color: .inkSoft.opacity(0.5)) }.buttonStyle(LineButtonStyle()).help("Put the new sounds on the keys that suit them")
                 } else if let hint = bench.hint {
-                    Text(hint).font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft).id(hint).transition(.opacity)
+                    Text(hint).font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft).id(hint)
+                        // One line leaves before the next one comes, or both would be unreadable.
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.3).delay(0.14)), removal: .opacity.animation(.easeOut(duration: 0.12))))
                 }
             }
         }
@@ -326,16 +338,15 @@ private struct ControlRow: View {
             Button { bench.newGroove() } label: { HStack(spacing: 9) { Text("New groove"); if !compact { Legend(text: "⇧ return") } } }
                 .buttonStyle(PlateButtonStyle()).help("Keep the sounds, change what they play")
             Button { bench.toggleRecording() } label: {
-                // Always as wide as the longer word, so nothing beside it moves.
-                recordLabel("Recording").hidden().overlay(alignment: .leading) { recordLabel(bench.isRecording ? "Recording" : "Record") }
+                recordLabel("Record")   // the same word, lit: nothing beside it moves
             }
             .buttonStyle(PlateButtonStyle(filled: bench.isRecording, tint: bench.isRecording ? .record : .ink, on: .onRecord))
-            .help("Write what you play into the rail below").accessibilityAddTraits(bench.isRecording ? .isSelected : [])
+            .help("Write what you play into the grid").accessibilityLabel(bench.isRecording ? "Recording" : "Record").accessibilityAddTraits(bench.isRecording ? .isSelected : [])
             PlateMenu(help: "Save, send or export") {
                 Button("Save Work Order…") { Panels.save(bench) }
                 Button("Send to a Friend…") { Panels.share(bench) }
                 Divider()
-                Button("Export Audio…") { Panels.export(bench) }.disabled(bench.groove.isEmpty)
+                Button("Export Audio…") { Panels.export(bench) }.disabled(!bench.groove.isAudible)
             } label: { 
                 HStack(spacing: 7) {
                     Image(systemName: "square.and.arrow.down").font(.system(size: 15 * z, weight: .medium))

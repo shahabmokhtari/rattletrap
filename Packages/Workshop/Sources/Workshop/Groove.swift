@@ -14,6 +14,14 @@ public struct Groove: Codable, Sendable, Equatable {
     /// 0 is straight, 1 is a full triplet swing.
     public var swing: Double
     public private(set) var lanes: [[Peg?]]
+    /// One bit for each muted row. Missing when every row plays, so older files read as before.
+    public private(set) var mutes: Int?
+    public func isMuted(_ family: Family) -> Bool { (mutes ?? 0) & (1 << family.rawValue) != 0 }
+    public mutating func mute(_ family: Family, _ on: Bool) {
+        let bit = 1 << family.rawValue, new = on ? (mutes ?? 0) | bit : (mutes ?? 0) & ~bit
+        mutes = new == 0 ? nil : new
+    }
+    public mutating func keepMutes(of other: Groove) { mutes = other.mutes }
 
     public init(name: String = "Blank", tempo: Double = 100, swing: Double = 0.2) {
         self.name = name; self.tempo = tempo; self.swing = swing
@@ -26,11 +34,13 @@ public struct Groove: Codable, Sendable, Equatable {
     }
 
     public var isEmpty: Bool { lanes.allSatisfy { $0.allSatisfy { $0 == nil } } }
+    /// Whether playing it makes any sound at all.
+    public var isAudible: Bool { Family.allCases.contains { f in !isMuted(f) && lanes[f.rawValue].contains { $0 != nil } } }
 
     /// Rejects anything a damaged or hand-edited file could contain.
     public var isValid: Bool {
         lanes.count == Family.allCases.count && tempo.isFinite && Groove.tempoRange.contains(tempo)
-            && swing.isFinite && (0...1).contains(swing)
+            && swing.isFinite && (0...1).contains(swing) && (0..<(1 << Family.allCases.count)).contains(mutes ?? 0)
             && lanes.allSatisfy { $0.count == Groove.steps && $0.allSatisfy { $0 == nil || ((0..<keyCount).contains($0!.key) && $0!.velocity.isFinite && (0...1).contains($0!.velocity)) } }
             && zip(Family.allCases, lanes).allSatisfy { f, l in l.allSatisfy { $0 == nil || f.keyRange.contains($0!.key) } }
     }

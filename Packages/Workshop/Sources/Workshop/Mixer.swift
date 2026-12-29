@@ -24,7 +24,7 @@ public final class Mixer: @unchecked Sendable {
     public static let auditionKey = keyCount
     static let slotCount = keyCount + 1
 
-    private enum Op: UInt8 { case load, strike, cell, start, stop, tempo, swing, hush }
+    private enum Op: UInt8 { case load, strike, cell, start, stop, tempo, swing, hush, mutes }
     private struct Command: BitwiseCopyable {
         var op: Op
         var a = 0, b = 0
@@ -66,6 +66,7 @@ public final class Mixer: @unchecked Sendable {
     private var phase = 0.0
     private var next = 0
     private var tempo = 100.0
+    private var mutes = 0
     private var swing = 0.0
     private var duck: Float = 0
     private let room: Room
@@ -109,6 +110,7 @@ public final class Mixer: @unchecked Sendable {
     public func set(_ groove: Groove) {
         send(Command(op: .tempo, x: Float(groove.tempo)))
         send(Command(op: .swing, x: Float(groove.swing)))
+        setMutes(groove.mutes)
         for f in Family.allCases { for s in 0..<Groove.steps { set(groove[f, s], family: f, step: s) } }
     }
     public func set(_ peg: Peg?, family: Family, step: Int) {
@@ -123,6 +125,7 @@ public final class Mixer: @unchecked Sendable {
     @discardableResult private func send(_ c: Command) -> Bool { commands.push(c) }
 
     public func setTempo(_ t: Double) { send(Command(op: .tempo, x: Float(t))) }
+    public func setMutes(_ m: Int?) { send(Command(op: .mutes, a: m ?? 0)) }
     public func setSwing(_ s: Double) { send(Command(op: .swing, x: Float(s))) }
 
     /// Applies waiting commands while no audio thread is running, so the ring cannot fill up in silence.
@@ -207,6 +210,7 @@ public final class Mixer: @unchecked Sendable {
             _ = notices.push(Notice(kind: Event.Kind.stopped.rawValue, time: time))
         case .tempo: tempo = Double(c.x)
         case .swing: swing = Double(c.x)
+        case .mutes: mutes = c.a
         case .hush:
             for v in 0..<Mixer.voiceCount where voices[v].ptr != nil { voices[v].fading = true }
         }
@@ -219,7 +223,7 @@ public final class Mixer: @unchecked Sendable {
         for lane in 0..<Family.allCases.count {
             let cell = cells[lane * Groove.steps + step]
             if skip[lane] == step { skip[lane] = -1; continue }
-            guard cell.key >= 0 else { continue }
+            guard cell.key >= 0, mutes & (1 << lane) == 0 else { continue }
             sound(Int(cell.key), cell.velocity)
             _ = notices.push(Notice(kind: Event.Kind.struck.rawValue, key: Int(cell.key), step: step, velocity: cell.velocity, time: time))
         }

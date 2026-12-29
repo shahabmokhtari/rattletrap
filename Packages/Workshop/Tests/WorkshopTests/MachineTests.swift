@@ -82,6 +82,24 @@ import Testing
         for (h, w) in zip(hits, want) { #expect(abs(Double(h) - w) <= 2, "\(h) vs \(w)") }
     }
 
+    @Test func aMutedRowIsSilentButTheHandIsNot() throws {
+        let m = Mixer(); m.load(Self.click, key: 30)
+        var g = Groove(tempo: 120, swing: 0)
+        g[.thuds, 2] = Peg(key: 30, velocity: 1)
+        let plain = try JSONEncoder().encode(g)
+        #expect(!String(decoding: plain, as: UTF8.self).contains("mutes"))
+        g.mute(.thuds, true); #expect(!g.isAudible); #expect(g.isValid)
+        #expect(try JSONDecoder().decode(Groove.self, from: JSONEncoder().encode(g)) == g)
+        m.set(g); m.start()
+        #expect(run(m, seconds: g.length).0.allSatisfy { abs($0) < 0.01 })
+        m.strike(30)
+        #expect(run(m, seconds: 0.1).0.contains { abs($0) > 0.3 })
+        g.mute(.thuds, false); m.setMutes(g.mutes)
+        #expect(run(m, seconds: g.length).0.contains { abs($0) > 0.5 })
+        let odd = String(decoding: plain, as: UTF8.self).replacingOccurrences(of: "\"tempo\"", with: "\"mutes\":99,\"tempo\"")
+        #expect(try !JSONDecoder().decode(Groove.self, from: Data(odd.utf8)).isValid)
+    }
+
     @Test func recordsIntoTheLoopWithoutDoubling() {
         let m = Mixer(); m.load(Self.click, key: 30)
         m.set(Groove(tempo: 120, swing: 0)); m.start()

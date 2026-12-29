@@ -1,4 +1,5 @@
 import AppKit
+import Workshop
 
 /// A menu item that carries its own action, and works out its title and state each time it is about to be used.
 final class BlockItem: NSMenuItem, NSMenuItemValidation {
@@ -63,7 +64,7 @@ final class FreshMenu: NSMenu, NSMenuDelegate {
             standard("Close", #selector(NSWindow.performClose(_:)), "w"),
             BlockItem("Save Work Order…", "s", refresh: ready()) { Panels.save(bench) },
             BlockItem("Send to a Friend…", refresh: ready()) { Panels.share(bench) }, line(),
-            BlockItem("Export Audio…", "e", refresh: ready { !bench.groove.isEmpty }) { Panels.export(bench) },
+            BlockItem("Export Audio…", "e", refresh: ready { bench.groove.isAudible }) { Panels.export(bench) },
         ])
 
         /// The undo manager of the text field being edited, if there is one.
@@ -94,6 +95,9 @@ final class FreshMenu: NSMenu, NSMenuDelegate {
             BlockItem("New Groove", "N", .command, refresh: ready()) { bench.newGroove() },
             // While typing, ⌘⌫ belongs to the text.
             BlockItem("Clear Groove", "\u{8}", refresh: ready { !bench.groove.isEmpty && typing() == nil }) { bench.clearGroove() }, line(),
+            sub(menu("Mute", Family.allCases.map { f in
+                BlockItem(f.name, "\(f.rawValue + 1)", [.command, .option], refresh: { $0.state = bench.groove.isMuted(f) ? .on : .off; return bench.isReady }) { bench.toggleMute(f) }
+            })), line(),
             BlockItem("Faster", "+", refresh: ready()) { bench.setTempo(bench.groove.tempo + 1) },
             BlockItem("Slower", "-", refresh: ready()) { bench.setTempo(bench.groove.tempo - 1) }, line(),
             BlockItem("Use Everything on This Mac", refresh: ready { bench.scope != nil }) { bench.use(only: nil) },

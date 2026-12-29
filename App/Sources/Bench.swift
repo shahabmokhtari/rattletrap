@@ -10,6 +10,12 @@ import Workshop
         var scope: Source?
     }
 
+    /// What is on disk between launches.
+    private struct Saved: Codable {
+        var kit: Kit, groove: Groove, scope: Source?
+        var practice: Int?
+    }
+
     /// Something the machine has to say. It takes over the nameplate until it has been read.
     struct Notice: Equatable {
         var title: String
@@ -47,19 +53,19 @@ import Workshop
     private(set) var hasTake = false
     /// The key played by the peg under the pointer.
     var pointed: Int?
+    /// The row whose name is under the pointer.
+    var pointedRow: Family?
     /// How much this person has played, ever. The machine explains itself one line at a time, then stops.
-    private(set) var practice = UserDefaults.standard.integer(forKey: "practice") {
-        didSet { if practice <= 201 { UserDefaults.standard.set(practice, forKey: "practice") } }
-    }
+    private(set) var practice = 0
     var hint: String? {
         if isRecording { return "What you play goes into the groove" }
-        if hasTake { return "Command-Z takes back what you recorded" }
+        if hasTake, held == nil, !isCatalogueOpen { return "Command-Z takes back what you recorded" }
         return switch practice {
         case 0: "Every disc is one sound"
         case 1...12: "One turn is the whole sound. Wide is loud."
         case 13...70: scope == nil ? "Drop an app here to hear only its sounds" : nil
         case 71...120: "Everything stays the way you leave it"
-        case 121...200: "Save can send this groove to a friend, who hears it in their own Mac’s sounds"
+        case 121...200: "Send a groove, and your friend’s Mac plays it"
         default: nil
         }
     }
@@ -197,7 +203,7 @@ import Workshop
         audio.wake()
         audio.mixer.strike(key, velocity: velocity, record: isRecording && isRunning)
         lastHand = AudioEngine.now
-        shown = key; isShownByHand = true
+        shown = key; isShownByHand = true; pointed = nil
         if notice?.isProblem == false { say(nil, for: nil) }
         if !hasPlayed { hasPlayed = true }
         practice += 1
@@ -309,6 +315,7 @@ import Workshop
         guard isReady else { return }
         var next = state
         repeat { next.groove = .generate(seed: .random(in: 0 ... .max), style: style) } while style == nil && next.groove.name == groove.name
+        next.groove.keepMutes(of: groove)   // whoever muted the ticks is not asking for them back
         change(to: next, named: "New Groove", style: .none)
     }
 
@@ -339,7 +346,15 @@ import Workshop
         let keep = !next.kit.kept.contains(key)
         if keep { next.kit.kept.insert(key); next.kit.settle(key) } else { next.kit.kept.remove(key) }
         change(to: next, named: keep ? "Keep Sound" : "Release Sound", style: .none)
-        shown = key; isShownByHand = true; lastHand = AudioEngine.now
+        shown = key; isShownByHand = true; pointed = nil; lastHand = AudioEngine.now
+    }
+
+    func toggleMute(_ row: Family) {
+        guard isReady else { return }
+        var next = state
+        let on = !groove.isMuted(row)
+        next.groove.mute(row, on)
+        change(to: next, named: "\(on ? "Mute" : "Unmute") \(row.name)", style: .none)
     }
 
     func setPeg(_ peg: Peg?, lane: Int, step: Int) {
@@ -359,7 +374,7 @@ import Workshop
     }
 
     private func strikeQuietly(_ key: Int) {
-        audio.wake(); audio.mixer.strike(key, velocity: 0.8); shown = key; isShownByHand = true; lastHand = AudioEngine.now; keepTime()
+        audio.wake(); audio.mixer.strike(key, velocity: 0.8); shown = key; isShownByHand = true; pointed = nil; lastHand = AudioEngine.now; keepTime()
     }
 
     func setTempo(_ t: Double) { feel("Change Tempo") { $0.tempo = min(Groove.tempoRange.upperBound, max(Groove.tempoRange.lowerBound, t.rounded())) } }
@@ -602,6 +617,7 @@ import Workshop
 
     private func sendGroove(_ g: Groove, old: Groove) {
         for f in Family.allCases { for s in 0..<Groove.steps where g[f, s] != old[f, s] { audio.mixer.set(g[f, s], family: f, step: s) } }
+        if g.mutes != old.mutes { audio.mixer.setMutes(g.mutes) }
         if g.tempo != old.tempo { audio.mixer.setTempo(g.tempo) }
         if g.swing != old.swing { audio.mixer.setSwing(g.swing) }
     }
@@ -672,6 +688,8 @@ import Workshop
         // One take is one step, unless something else was changed in the middle of it.
         if !isTakeOpen { registerUndo(from: state, named: "Recording"); isTakeOpen = true }
         state.groove[.of(key: e.key), e.step] = Peg(key: e.key, velocity: e.velocity)
+        // A row being recorded has to be heard.
+        if groove.isMuted(.of(key: e.key)) { state.groove.mute(.of(key: e.key), false); audio.mixer.setMutes(groove.mutes) }
         stage.sync(state)
         rememberSoon()
     }
@@ -690,11 +708,12 @@ import Workshop
     func rememberNow() { if let stateStore, isReady { remember(at: stateStore) } }
     private func remember(at url: URL) {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let d = try? JSONEncoder().encode(state) { try? d.write(to: url, options: .atomic) }
+        if let d = try? JSONEncoder().encode(Saved(kit: kit, groove: groove, scope: scope, practice: practice)) { try? d.write(to: url, options: .atomic) }
     }
     private func loadState() -> State? {
-        guard let stateStore, let d = try? Data(contentsOf: stateStore), let s = try? JSONDecoder().decode(State.self, from: d),
+        guard let stateStore, let d = try? Data(contentsOf: stateStore), let s = try? JSONDecoder().decode(Saved.self, from: d),
               s.groove.isValid, s.kit.parts.count == keyCount else { return nil }
-        return s
+        practice = max(0, s.practice ?? 0)
+        return State(kit: s.kit, groove: s.groove, scope: s.scope)
     }
 }

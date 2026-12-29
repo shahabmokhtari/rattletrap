@@ -212,6 +212,7 @@ final class StageNSView: MTKView {
             bench.undo.beginUndoGrouping()
             painting = bench.stage.pegs[l][s] == nil
             togglePeg(l, s)
+        case .lane(let l): bench.toggleMute(Family(rawValue: l)!); tap()
         case nil: window?.performDrag(with: e)
         }
     }
@@ -255,6 +256,9 @@ final class StageNSView: MTKView {
         var key: Int?
         if case .hole(let l, let s)? = t { key = bench.stage.pegs[l][s]?.key }
         if bench.pointed != key { bench.pointed = key }
+        var row: Family?
+        if case .lane(let l)? = t { row = Family(rawValue: l) }
+        if bench.pointedRow != row { bench.pointedRow = row }
     }
 
     override func mouseExited(with e: NSEvent) { point(at: nil); bench.stage.hover = nil; bench.stage.invalidate() }
@@ -320,7 +324,7 @@ final class StageNSView: MTKView {
     }
     private lazy var lanes: [BenchElement] = (0..<5).map { l in
         let group = BenchElement(role: .group, parent: self, press: nil)
-        group.setAccessibilityLabel("\(Family(rawValue: l)!.name) lane")
+        group.setAccessibilityCustomActions([NSAccessibilityCustomAction(name: "Mute or unmute") { [weak self] in self?.bench.toggleMute(Family(rawValue: l)!); return true }])
         group.setAccessibilityChildren((0..<Groove.steps).map { s in
             BenchElement(role: .checkBox, parent: group) { [weak self] in self?.togglePeg(l, s) }
         })
@@ -341,6 +345,7 @@ final class StageNSView: MTKView {
         for l in 0..<5 {
             let first = frame(plan.hole(l, 0), plan.holeRadius), all = first.union(frame(plan.hole(l, Groove.steps - 1), plan.holeRadius))
             lanes[l].setAccessibilityFrameInParentSpace(all)
+            lanes[l].setAccessibilityLabel("\(Family(rawValue: l)!.name) row\(bench.stage.muted[l] ? ", muted" : "")")
             for (s, any) in (lanes[l].accessibilityChildren() ?? []).enumerated() {
                 guard let e = any as? BenchElement else { continue }
                 e.setAccessibilityLabel(holeText(l, s))

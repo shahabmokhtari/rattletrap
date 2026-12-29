@@ -132,7 +132,9 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
         float3 c = n.color.rgb * mix(0.52 + 0.85 * wedge, 0.38 + 1.15 * max(0.0, side), chamfer);
         c += float3(1) * (0.09 * wedge * (1 - chamfer) + 0.32 * pow(max(0.0, side), 3.0) * chamfer);
         c = mix(c, c * 1.7 + 0.26, n.grooves.w);
-        c = mix(c, c + 0.10, n.hover);
+        // Under the pointer: polished, with a bright rim. Adding white would make it look switched off.
+        c = mix(c, c * 1.35, n.hover);
+        c = mix(c, float3(0.95), n.hover * smoothstep(0.055 + aa, 0.055 - aa, abs(r - R + 0.05)));
         return mix(o, float4(c, 1), a) * n.alpha;
     }
 

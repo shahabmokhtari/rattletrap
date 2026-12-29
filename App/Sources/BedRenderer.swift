@@ -167,9 +167,9 @@ import Workshop
                 let bounce = calm ? 0 : exp(-hit * 13) * abs(sin(hit * 21))
                 // Quieter hits are smaller pegs.
                 let size = 0.66 + 0.34 * peg.velocity
-                out.append(Instance(pos: pos - SIMD2(0, bounce * r * 0.55), radius: r, kind: 2, color: Self.colors[l], lift: bounce,
+                out.append(Instance(pos: pos - SIMD2(0, bounce * r * 0.55), radius: r, kind: 2, color: Self.colors[l], lift: bounce + hover * 0.7,
                                     wobble: calm ? 0 : exp(-hit * 6) * sin(hit * 40) * 0.5,
-                                    grooves: SIMD4(0, 0, 0, exp(-hit * 7)), zoom: max(0.01, grow) * size, hover: hover * 0.6))
+                                    grooves: SIMD4(0, 0, 0, exp(-hit * 7)), alpha: stage.muted[l] ? 0.28 : 1, zoom: max(0.01, grow) * size * (1 + 0.10 * hover), hover: hover))
             }
         }
         for k in 0..<keyCount {
@@ -181,8 +181,8 @@ import Workshop
                 if a < 1 {
                     // A disc that was already loose carries on from where it hung.
                     let from: Float = p.leftLoose ? 1 : 0
-                    out.append(Instance(pos: pos - SIMD2(0, (from * 0.07 + a * a * 0.5) * R), radius: R, kind: 3, color: color, lift: max(from, a), slice: Float(old),
-                                        grooves: SIMD4(0.5, 0.5, 0.5, 0), alpha: 1 - a * a, zoom: 1 + 0.09 * from + 0.28 * a * a))
+                    out.append(Instance(pos: pos - SIMD2(0, (from * 0.07 + a * a * 0.95) * R), radius: R, kind: 3, color: color, lift: max(from, a), slice: Float(old),
+                                        grooves: SIMD4(0.5, 0.5, 0.5, 0), alpha: 1 - max(0, min(1, (a - 0.62) / 0.2)), zoom: 1 + 0.09 * from + 0.28 * a * a))
                 }
             }
             guard p.landsAt.isFinite else { continue }
@@ -192,7 +192,7 @@ import Workshop
             var zoom: Float = 1, alpha: Float = 1, lift: Float = 0, wobble: Float = 0, raised: Float = 0
             if toGo > 0, !calm {
                 let f = Float(toGo / drop)
-                zoom = 1 + 0.55 * f * (2 - f) * f; lift = f; alpha = min(1, (1 - f) * 3)
+                zoom = 1 + 0.55 * f * (2 - f) * f; lift = f; alpha = min(1, (1 - f) * 7)   // metal is never glass: the old disc is gone by now
             } else if !calm {
                 let s = Float(-toGo)
                 lift = exp(-s * 11) * abs(sin(s * 17)) * 0.35

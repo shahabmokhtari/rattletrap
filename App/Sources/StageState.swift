@@ -34,6 +34,7 @@ import Workshop
     private(set) var lastInLane = [Int?](repeating: nil, count: 5)
     var pendingBakes: [Bake] = []
     var playhead = -1
+    private(set) var muted = [Bool](repeating: false, count: 5)
     var hover: BenchLayout.Target?
     /// A sound is waiting for a key, so every well is a target.
     var isPlacing = false { didSet { busy(until: now + 0.1); invalidate() } }
@@ -107,6 +108,7 @@ import Workshop
     func sync(_ s: Bench.State) {
         for k in 0..<keyCount { parts[k].kept = s.kit.kept.contains(k) }
         for f in Family.allCases {
+            muted[f.rawValue] = s.groove.isMuted(f)
             for i in 0..<Groove.steps where pegs[f.rawValue][i] != s.groove[f, i] {
                 if pegs[f.rawValue][i]?.key != s.groove[f, i]?.key { pegSince[f.rawValue][i] = now }
                 pegs[f.rawValue][i] = s.groove[f, i]

@@ -153,7 +153,8 @@ struct ServiceNotes: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Drop an app on the window to play nothing but that app and what you keep.")
-                Text("Save your groove as a work order, or send it to a friend. The file holds no audio: their Mac rebuilds it from the nearest sounds it has.")
+                Text("In the grid, a new peg plays the sound you last hit in its row, and a small peg is a soft hit. Click a row’s name to mute it.")
+                Text("Save exports audio, keeps your groove as a work order or sends that to a friend. A work order holds no audio: their Mac rebuilds it from the nearest sounds it has.")
                 Text("Apart from what you send yourself, nothing leaves this Mac, and no app is ever changed. The sounds belong to their makers: check before you publish what you export.")
             }
             .font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)

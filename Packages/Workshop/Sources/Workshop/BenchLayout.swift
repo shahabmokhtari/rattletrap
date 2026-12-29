@@ -54,7 +54,7 @@ public struct BenchLayout: Equatable, Sendable {
                 y: railTop + (CGFloat(lane) + 0.5) * laneHeight)
     }
 
-    public enum Target: Equatable, Sendable { case well(Int), hole(lane: Int, step: Int) }
+    public enum Target: Equatable, Sendable { case well(Int), hole(lane: Int, step: Int), lane(Int) }
 
     public func hit(_ p: CGPoint) -> Target? {
         for k in 0..<keyCount {
@@ -63,6 +63,7 @@ public struct BenchLayout: Equatable, Sendable {
         }
         let lane = Int(((p.y - railTop) / laneHeight).rounded(.down))
         guard (0..<Family.allCases.count).contains(lane) else { return nil }
+        if p.x > left - 8, p.x < railLeft - stepWidth * 0.2 { return .lane(lane) }
         let nearest = (0..<Groove.steps).min { abs(hole(lane, $0).x - p.x) < abs(hole(lane, $1).x - p.x) }!
         return abs(hole(lane, nearest).x - p.x) <= stepWidth * 0.62 ? .hole(lane: lane, step: nearest) : nil
     }

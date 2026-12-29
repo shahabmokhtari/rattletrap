@@ -372,4 +372,18 @@ import Workshop
         b.newParts()
         #expect(await until { b.kit != before })
     }
+
+    @Test func aMutedRowStaysMutedUntilAskedFor() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        b.toggleMute(.thuds)
+        #expect(b.groove.isMuted(.thuds)); #expect(b.stage.muted[3]); #expect(!b.stage.muted[0])
+        b.newGroove(); #expect(b.groove.isMuted(.thuds))
+        let file = mac.root.appending(path: "muted.workorder"); b.save(to: file)
+        b.toggleMute(.thuds); #expect(b.groove.mutes == nil)
+        b.performUndo(); #expect(b.groove.isMuted(.thuds))
+        b.performRedo(); #expect(!b.groove.isMuted(.thuds))
+        b.openWorkOrder(file); #expect(await until { b.groove.isMuted(.thuds) })
+        for f in Family.allCases where f != .thuds { b.toggleMute(f) }
+        #expect(!b.groove.isAudible); #expect(!b.groove.isEmpty)
+    }
 }
