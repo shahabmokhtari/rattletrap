@@ -25,7 +25,7 @@ import Workshop
     var layout = BenchLayout(size: CGSize(width: 1180, height: 800))
     var isDark = false
     var showsFocus = false
-    static let maxInstances = keyCount * 3 + 320 + 4
+    static let maxInstances = keyCount * 4 + 320 + 4
 
     /// Frame intervals over 1.5 times the display's own, for the test harness.
     private(set) var framesDrawn = 0
@@ -217,6 +217,7 @@ import Workshop
                                 grooves: SIMD4(g[0], g[1], g[2], flash), alpha: stage.isPlacing && stage.hover != .well(k) ? alpha * 0.4 : alpha, zoom: zoom,
                                 hover: stage.hover == .well(k) ? 1 : 0, kept: p.kept ? 1 : 0))
         }
+        for k in 0..<keyCount where stage.parts[k].kept && stage.parts[k].hasCam { out.append(Instance(pos: v(layout.well(k)), radius: R, kind: 5, color: .zero)) }
         return out
     }
 }

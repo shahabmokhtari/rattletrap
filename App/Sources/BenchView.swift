@@ -13,7 +13,7 @@ struct BenchView: View {
                 let plan = BenchLayout(size: geo.size), z = plan.enlarge
                 ZStack(alignment: .topLeading) {
                     Stage(bench: bench, letters: letters, version: bench.undoVersion, isBesideCatalogue: bench.isCatalogueOpen, dragged: $dragged)
-                    Lettering(plan: plan, letters: letters, isAsking: bench.held != nil, shown: bench.notice == nil && bench.held == nil ? bench.shown : nil)
+                    Lettering(plan: plan, letters: letters, isAsking: bench.held != nil, pointed: bench.pointed, shown: bench.notice == nil && bench.held == nil ? bench.shown : nil)
                     Nameplate(bench: bench, letters: letters, dragged: dragged)
                         .frame(width: plan.width, height: 64 * z, alignment: .topLeading)
                         .offset(x: plan.left, y: max(40, plan.bedTop - 22 * z - 62 * z))
@@ -60,14 +60,18 @@ struct BenchView: View {
         }
     }
 
-    /// Gives the window its own width back before it is remembered, or it would grow with every launch.
-    static func leftFullScreen() { current?.leftFullScreen() }
-    static func tuckIn() {
-        guard let d = current, d.isShown, d.didWiden, let w = NSApp.windows.first(where: { $0.identifier?.rawValue == "bench" }), !w.styleMask.contains(.fullScreen) else { return }
-        w.contentMinSize.width = 820
-        var f = w.frame
-        f.size.width = max(820, f.width - width)
-        w.setFrame(f, display: false)
+    static func leftFullScreen() { current?.leftFullScreen(); beforeFullScreen = nil }
+    static func entersFullScreen(_ w: NSWindow) { beforeFullScreen = frame(of: w) }
+    private static var beforeFullScreen: String?
+
+    /// How the window should come back: without the room it made for the catalogue, or it would grow with every launch.
+    static func frame(of w: NSWindow) -> String {
+        if w.styleMask.contains(.fullScreen), let b = beforeFullScreen { return b }
+        guard let d = current, d.isShown, d.didWiden else { return w.frameDescriptor }
+        var f = w.frameDescriptor.split(separator: " ").map(String.init)
+        guard f.count > 3 else { return w.frameDescriptor }
+        f[2] = String(Int(max(820, w.frame.width - width)))
+        return f.joined(separator: " ")
     }
 
     func slide(open: Bool) {
@@ -75,19 +79,21 @@ struct BenchView: View {
         let isSliding = benchWidth != nil, calm = Comfort.isCalm
         turn += 1
         let mine = turn
+        // In full screen the window cannot follow. `leftFullScreen` settles it later.
+        if w.styleMask.contains(.fullScreen) { benchWidth = nil; withAnimation(calm ? nil : .spring(duration: 0.38, bounce: 0.08)) { isShown = open }; return }
         var f = w.frame
         if open {
             if !isSliding { narrow = f.width }
             let room = w.screen?.visibleFrame ?? f
             f.size.width = narrow + Self.width
-            didWiden = !w.styleMask.contains(.fullScreen) && f.width <= room.width
+            didWiden = f.width <= room.width
             w.contentMinSize.width = min(820 + Self.width, room.width)
             guard didWiden else { benchWidth = nil; withAnimation(calm ? nil : .spring(duration: 0.38, bounce: 0.08)) { isShown = true }; return }
             f.origin.x = max(room.minX, min(f.minX, room.maxX - f.width))
             isShown = true
         } else {
             w.contentMinSize.width = 820
-            guard didWiden, !w.styleMask.contains(.fullScreen) else { benchWidth = nil; withAnimation(calm ? nil : .spring(duration: 0.38, bounce: 0.08)) { isShown = false }; return }
+            guard didWiden else { benchWidth = nil; withAnimation(calm ? nil : .spring(duration: 0.38, bounce: 0.08)) { isShown = false }; return }
             // The user may have resized the window since.
             if !isSliding { narrow = max(820, f.width - Self.width) }
             f.size.width = narrow
@@ -114,17 +120,19 @@ private struct Lettering: View {
     var letters: [String]
     /// Every key is a possible answer.
     var isAsking = false
+    /// The key of the peg under the pointer.
+    var pointed: Int?
     /// The key the nameplate is talking about.
     var shown: Int?
     var body: some View {
         Canvas { g, _ in
             let size = max(11, plan.pitch * 0.148)
             for k in 0..<keyCount {
-                let c = plan.well(k), at = CGPoint(x: c.x - plan.pitch * 0.435, y: c.y + plan.pitch * 0.385), isShown = isAsking || k == shown
+                let c = plan.well(k), at = CGPoint(x: c.x - plan.pitch * 0.435, y: c.y + plan.pitch * 0.385), isShown = isAsking || (pointed.map { $0 == k } ?? (k == shown))
                 if isShown { g.fill(Path(roundedRect: CGRect(x: at.x - size * 0.68, y: at.y - size * 0.68, width: size * 1.36, height: size * 1.36), cornerRadius: size * 0.32), with: .color(.ink)) }
                 // Commas and full stops would be specks at the size of a letter.
-                let isSpeck = letters[k].count == 1 && ",.;:'`\"-".contains(letters[k]), font = Font.stamped(isSpeck ? size * 1.7 : size)
-                g.draw(Text(letters[k]).font(font).foregroundStyle(isShown ? Color.bed : .ink), at: CGPoint(x: at.x, y: at.y - (isSpeck ? (letters[k] == ";" || letters[k] == ":" ? size * 0.12 : size * 0.42) : 0)))
+                let isSpeck = letters[k].count == 1 && ",.;:'`\"-".contains(letters[k]), font = Font.stamped(isSpeck ? size * 2.2 : size)
+                g.draw(Text(letters[k]).font(font).foregroundStyle(isShown ? Color.bed : .ink), at: CGPoint(x: at.x, y: at.y - (isSpeck ? (letters[k] == ";" || letters[k] == ":" ? size * 0.18 : size * 0.58) : 0)))
             }
             for f in Family.allCases {
                 g.draw(Text(f.name).font(.stamped(min(24, max(12, plan.laneHeight * 0.52)))).foregroundStyle(Color.ink),
@@ -149,9 +157,9 @@ struct Nameplate: View {
         let lib = bench.library
         if let dragged { return Words(title: dragged, line: "Let go to put it on the bench.") }
         if let name = bench.isStripping { return Words(title: name, line: "Opening it up to look for sounds.") }
-        if lib.phase == .looking { return Words(title: lib.passing?.title ?? "Looking for sounds", line: lib.passing.map { "Found in \($0.source.name). Nothing leaves this Mac." } ?? "Going through the apps on this Mac. Nothing leaves it.", icon: lib.passing?.source) }
+        if lib.phase == .looking { return Words(title: "Looking for sounds", line: lib.passing.map { "“\($0.title)” was inside \($0.source.name). Nothing leaves this Mac." } ?? "Every app on this Mac may have some. Nothing leaves it.", icon: lib.passing?.source) }
         if let n = bench.notice { return Words(title: n.title, line: n.line, isProblem: n.isProblem) }
-        if let held = bench.held { return Words(title: held.title, line: "Press the key it should live on. It will be cut to fit. Escape puts it back.", short: "Press the key it should live on.", icon: held.source) }
+        if let held = bench.held { return Words(title: held.title, line: "Press the key it should live on. It is trimmed to suit the row. Escape puts it back.", short: "Press the key it should live on.", icon: held.source) }
         if let k = bench.shown, let p = bench.kit.parts[k] {
             return Words(title: p.title, line: describe(p, key: k), icon: p.source, key: k)
         }
@@ -255,8 +263,8 @@ private struct Whereabouts: View {
     /// Kept sounds from elsewhere stay on the bench, and the label must not deny it.
     private var scopeLine: String? {
         guard let s = bench.scope else { return nil }
-        let others = bench.kit.parts.compactMap { $0 }.count { $0.source != s }
-        return others == 0 ? "Only \(s.name)" : "\(s.name) and \(others) \(others == 1 ? "other" : "others")"
+        let others = (0..<keyCount).filter { k in bench.kit.parts[k].map { $0.source != s } ?? false }, areKept = others.allSatisfy(bench.kit.kept.contains)
+        return others.isEmpty ? "Only \(s.name)" : "\(s.name) and \(others.count) \(areKept ? "kept" : others.count == 1 ? "other" : "others")"
     }
     private var newcomerLine: String? {
         let n = bench.library.newcomers
@@ -323,15 +331,15 @@ private struct ControlRow: View {
             }
             .buttonStyle(PlateButtonStyle(filled: bench.isRecording, tint: bench.isRecording ? .record : .ink, on: .onRecord))
             .help("Write what you play into the rail below").accessibilityAddTraits(bench.isRecording ? .isSelected : [])
-            PlateMenu(help: "Save, share or export") {
+            PlateMenu(help: "Save, send or export") {
                 Button("Save Work Order…") { Panels.save(bench) }
-                Button("Share Work Order…") { Panels.share(bench) }
+                Button("Send to a Friend…") { Panels.share(bench) }
                 Divider()
                 Button("Export Audio…") { Panels.export(bench) }.disabled(bench.groove.isEmpty)
             } label: { 
                 HStack(spacing: 7) {
-                    Image(systemName: "square.and.arrow.up").font(.system(size: 15 * z, weight: .medium))
-                    if !compact { Text("Share").font(.stamped(16 * z)) }
+                    Image(systemName: "square.and.arrow.down").font(.system(size: 15 * z, weight: .medium))
+                    if !compact { Text("Save").font(.stamped(16 * z)) }
                 }
                 .padding(.horizontal, 10 * z).frame(height: 36 * z)
             }

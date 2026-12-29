@@ -96,16 +96,19 @@ extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemain
     }
 
     /// The bench is the app. Closing it stops the machine.
+    func windowWillEnterFullScreen(_ n: Notification) { if let window { Drawer.entersFullScreen(window) } }
     func windowDidExitFullScreen(_ n: Notification) { Drawer.leftFullScreen() }
     func windowWillClose(_ n: Notification) { NSApp.terminate(nil) }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ n: Notification) {
         bench.rememberNow()
-        Drawer.tuckIn()
-        #if !HARNESS
-        window?.saveFrame(usingName: "bench")
+        guard let window else { return }
+        #if HARNESS
+        Harness.log("closing frame \(Drawer.frame(of: window))")
         #else
-        Harness.log("closing width \(window?.frame.width ?? 0)")
+        let frame = Drawer.frame(of: window)
+        window.setFrameAutosaveName("")   // so that nothing writes over it on the way out
+        UserDefaults.standard.set(frame, forKey: "NSWindow Frame bench")
         #endif
     }
 }
@@ -117,7 +120,7 @@ struct ServiceNotes: View {
 
     private let keys: [([String], String)] = [
         (["Q", "W", "E"], "Hit the sound on that key"),
-        (["space"], "Start or stop the machine"),
+        (["space"], "Start or stop the groove"),
         (["return"], "New sounds, except the ones you keep"),
         (["⇧", "return"], "New groove, same sounds"),
         (["⇧", "Q"], "Swap the sound on Q for another like it"),
@@ -125,7 +128,7 @@ struct ServiceNotes: View {
         (["⌘", "R"], "Record what you play into the groove"),
         (["↑", "↓"], "Tempo, by ten with Shift"),
         (["←", "→"], "Swing"),
-        (["tab"], "Go to the holes below the keys and type into them"),
+        (["tab"], "Go to the grid below the keys and type into it"),
         (["esc"], "Silence"),
     ]
 
@@ -149,9 +152,9 @@ struct ServiceNotes: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Drop an app on the bench to play nothing but that app.")
-                Text("Send a work order to a friend. It holds no audio, so their Mac rebuilds it from the nearest sounds it has.")
-                Text("Nothing leaves this Mac, and no app is ever changed. The sounds belong to their makers: check before you publish what you export.")
+                Text("Drop an app on the window to play nothing but that app and what you keep.")
+                Text("Save your groove as a work order, or send it to a friend. The file holds no audio: their Mac rebuilds it from the nearest sounds it has.")
+                Text("Apart from what you send yourself, nothing leaves this Mac, and no app is ever changed. The sounds belong to their makers: check before you publish what you export.")
             }
             .font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
         }
@@ -180,7 +183,7 @@ struct ServiceNotes: View {
                         let y = Disc.start(of: example.cam, in: 108)
                         Rectangle().fill(Color.ink).frame(width: 1, height: y + 3).offset(y: -5)
                     }
-                Text(example.name).font(.system(size: 11)).foregroundStyle(Color.inkSoft).lineLimit(1).truncationMode(.middle)
+                Text(example.name).font(.system(size: 11)).foregroundStyle(Color.inkSoft).lineLimit(2).multilineTextAlignment(.center)
             }
             .frame(width: 124)
             .accessibilityElement(children: .ignore).accessibilityLabel("The disc of \(example.name), a sound from this Mac")

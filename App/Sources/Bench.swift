@@ -43,16 +43,23 @@ import Workshop
     /// Whether the user chose what the nameplate shows, or the machine did by playing it.
     private(set) var isShownByHand = false
     @ObservationIgnored private var isTrying = false
+    /// Something was just recorded, and may not have been meant.
+    private(set) var hasTake = false
+    /// The key played by the peg under the pointer.
+    var pointed: Int?
     /// How much this person has played, ever. The machine explains itself one line at a time, then stops.
     private(set) var practice = UserDefaults.standard.integer(forKey: "practice") {
-        didSet { if practice <= 121 { UserDefaults.standard.set(practice, forKey: "practice") } }
+        didSet { if practice <= 201 { UserDefaults.standard.set(practice, forKey: "practice") } }
     }
     var hint: String? {
         if isRecording { return "What you play goes into the groove" }
+        if hasTake { return "Command-Z takes back what you recorded" }
         return switch practice {
-        case 1...12: "The outline is how loud it is. One turn, one play."
+        case 0: "Every disc is one sound"
+        case 1...12: "One turn is the whole sound. Wide is loud."
         case 13...70: scope == nil ? "Drop an app here to hear only its sounds" : nil
         case 71...120: "Everything stays the way you leave it"
+        case 121...200: "Send it to a friend, and their Mac plays it with its own sounds"
         default: nil
         }
     }
@@ -72,6 +79,8 @@ import Workshop
     @ObservationIgnored private var isTakeOpen = false
     /// Counts requests to play one app or everything. Only the latest one counts.
     @ObservationIgnored private var scopeRequest = 0
+    /// What that count was when New Sounds was last asked for.
+    @ObservationIgnored private var partsRequest = 0
     @ObservationIgnored private var tempoBurst: Double = 0
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private let roots: @Sendable () -> [String]
@@ -122,6 +131,8 @@ import Workshop
             if !isReady {
                 if let last { await put(last, style: .firstDrop); await replaceMissing(from: last.kit) } else { await firstKit() }
             }
+            // The search may have given the sounds of a dropped folder back to the apps in it.
+            await replaceMissing(from: kit)
             ready()
         }
         library.hearEverythingQuietly()
@@ -221,6 +232,7 @@ import Workshop
     func toggleRecording() {
         guard isReady else { return }
         isRecording.toggle()
+        hasTake = !isRecording && isTakeOpen
         isTakeOpen = false
         if isRecording { start() }
     }
@@ -249,6 +261,7 @@ import Workshop
 
     func newParts() {
         guard isReady else { return }
+        partsRequest = scopeRequest
         // Somebody hammering Return gets one more set when this one is in, not a queue of them.
         guard !isBuilding else { wantsMore = true; return }
         isBuilding = true
@@ -264,9 +277,13 @@ import Workshop
                 var kit = await buildKit(scope: scope, seed: .random(in: 0 ... .max), keeping: current)
                 // With a handful of sounds the same arrangement can come up twice.
                 for _ in 0..<6 where kit.parts == current.parts { kit = await buildKit(scope: scope, seed: .random(in: 0 ... .max), keeping: current) }
-                // Whatever was kept or used only in the meantime wins.
+                // An undo, a work order or another app asked for in the meantime wins.
+                guard partsRequest == scopeRequest else { break }
+                // So does whatever was kept.
                 guard self.scope == scope, self.kit.kept == kept else { wantsMore = self.scope == scope; continue }
-                guard !kit.isEmpty else { break }
+                guard !kit.isEmpty else {
+                    say(.problem("Nothing to choose from", "\(scope?.name ?? "This Mac") has no sounds any more. Drop an app here to look inside it."), for: 6); break
+                }
                 if kit.parts == current.parts { sayThatIsAll(); break }
                 var next = state; next.kit = kit
                 let old = commit(next)
@@ -305,12 +322,14 @@ import Workshop
     func swap(_ key: Int) {
         guard isReady else { return }
         guard let p = KitBuilder.swap(key, in: kit, pool: library.pool(scope), seed: .random(in: 0 ... .max)) else { sayThatIsAll(); return }
-        mount(p, on: key, named: "Swap Sound")
+        mount(p, on: key, named: "Swap Sound", keep: false)
     }
 
-    func mount(_ part: Part, on key: Int, named: String = "Place Sound") {
+    func mount(_ part: Part, on key: Int, named: String = "Place Sound", keep: Bool = true) {
         var next = state
         next.kit.parts[key] = part
+        // Whoever puts a sound somewhere by hand wants it there.
+        if keep { next.kit.kept.insert(key); next.kit.settle(key) }
         change(to: next, named: named, style: .swap) { [weak self] in self?.strike(key) }
     }
 
@@ -318,7 +337,7 @@ import Workshop
         guard kit.parts[key] != nil else { return }
         var next = state
         let keep = !next.kit.kept.contains(key)
-        if keep { next.kit.kept.insert(key) } else { next.kit.kept.remove(key) }
+        if keep { next.kit.kept.insert(key); next.kit.settle(key) } else { next.kit.kept.remove(key) }
         change(to: next, named: keep ? "Keep Sound" : "Release Sound", style: .none)
         shown = key; isShownByHand = true; lastHand = AudioEngine.now
     }
@@ -416,22 +435,29 @@ import Workshop
     func strip(_ url: URL) {
         let name = url.deletingPathExtension().lastPathComponent
         isStripping = name
+        scopeRequest += 1
+        let mine = scopeRequest
         Task {
             let shelf = await library.strip(url)
-            isStripping = nil
+            if isStripping == name { isStripping = nil }
+            if shelf != nil, library.phase == .ready { library.hearEverythingQuietly() }
+            // Something else was asked for while this was being opened up. It is in the catalogue now.
+            guard mine == scopeRequest else { return }
             guard let shelf else { say(.plain(name, "Nothing inside makes a sound."), for: 6); return }
             if scope == shelf.source { newParts() } else { use(only: shelf.source) }
         }
     }
 
     func openWorkOrder(_ url: URL) {
+        scopeRequest += 1
+        let mine = scopeRequest
         Task {
             do {
                 let data = try await Task.detached { try Data(contentsOf: url) }.value
                 let order = try WorkOrder.decode(data)
                 let r = try order.rebuild(from: library.pool(nil) + library.parts)
                 let source = order.scope.flatMap { name in library.shelves.first { $0.source.name == name }?.source }
-                scopeRequest += 1
+                guard mine == scopeRequest else { return }
                 change(to: State(kit: r.kit, groove: order.groove, scope: r.replaced == 0 ? source : nil), named: "Open Work Order", style: .firstDrop)
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 let name = url.deletingPathExtension().lastPathComponent
@@ -486,7 +512,7 @@ import Workshop
     }
 
     private func registerUndo(from old: State, named name: String) {
-        isTakeOpen = false
+        isTakeOpen = false; hasTake = false
         // Before the first sound there is nothing to go back to.
         guard !old.kit.isEmpty else { return }
         let isNew = !undo.isUndoing && !undo.isRedoing
@@ -583,7 +609,7 @@ import Workshop
     struct Example { var cam: Cam; var family: Family; var name: String }
     /// The tone that starts most suddenly, where the step in the outline is easiest to see.
     var example: Example? {
-        func step(_ k: Int) -> Float { (stage.cams[k].radius.first ?? 0) - (stage.cams[k].radius.last ?? 0) }
+        func step(_ k: Int) -> Float { (stage.cams[k].radius.first ?? 0) - (stage.cams[k].radius.last ?? 0) - ((kit.parts[k]?.title.count ?? 0) > 18 ? 1 : 0) }
         let key = Family.tones.keyRange.max { step($0) < step($1) } ?? 0
         guard let p = kit.parts[key] else { return nil }
         var cam = stage.cams[key]; cam.size = 1

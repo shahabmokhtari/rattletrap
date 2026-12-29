@@ -4,13 +4,31 @@ import Foundation
 public struct Kit: Codable, Sendable, Equatable {
     public var parts: [Part?]
     public var kept: Set<Int> = []
+    /// Copies whose pitch is settled. It holds only for as long as the key has the same sound.
+    public var settled: [Int: Settled]?
+    public struct Settled: Codable, Sendable, Equatable { public var path: String; public var copy: Int }
+
     public init(parts: [Part?] = .init(repeating: nil, count: keyCount)) { self.parts = parts }
     public var isEmpty: Bool { parts.allSatisfy { $0 == nil } }
 
-    /// How many keys to the left in the same family hold the same sound.
+    /// Which copy of a sound a key holds, when several keys in one family hold the same: the lowest number still free.
     public func copy(_ key: Int) -> Int {
         guard let p = parts[key] else { return 0 }
-        return (Family.of(key: key).keyRange.lowerBound..<key).reduce(0) { $0 + (parts[$1]?.path == p.path ? 1 : 0) }
+        if let s = settled?[key], s.path == p.path { return s.copy }
+        let same = Family.of(key: key).keyRange.filter { parts[$0]?.path == p.path }
+        let taken = Set(same.compactMap { k in settled?[k].flatMap { $0.path == p.path ? $0.copy : nil } })
+        var number = 0, before = same.filter { $0 < key && settled?[$0]?.path != p.path }.count
+        while true {
+            if !taken.contains(number) { if before == 0 { return number }; before -= 1 }
+            number += 1
+        }
+    }
+
+    /// From now on this key sounds as it does now, whatever happens to its neighbours.
+    public mutating func settle(_ key: Int) {
+        guard let p = parts[key] else { return }
+        let c = copy(key)
+        settled = (settled ?? [:]).merging([key: Settled(path: p.path, copy: c)]) { $1 }
     }
 }
 
@@ -23,7 +41,7 @@ public enum KitBuilder {
         var used = Set<String>()
         if let old {
             kit.kept = old.kept
-            for k in old.kept { kit.parts[k] = old.parts[k]; if let n = old.parts[k]?.fileName { used.insert(n) } }
+            for k in old.kept { if let p = old.parts[k] { kit.settled = (kit.settled ?? [:]).merging([k: .init(path: p.path, copy: old.copy(k))]) { $1 } }; kit.parts[k] = old.parts[k]; if let n = old.parts[k]?.fileName { used.insert(n) } }
         }
         // Scarce families choose first, or the tones would eat every pitched sound the bass needs.
         for family in [Family.thuds, .bass, .snaps, .ticks, .tones] {

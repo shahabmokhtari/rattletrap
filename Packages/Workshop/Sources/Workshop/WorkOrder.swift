@@ -17,6 +17,8 @@ public struct WorkOrder: Codable, Sendable, Equatable {
         public var path: String
         public var bytes: Int
         public var features: Features
+        /// Which copy it is, when the same sound sits on several keys.
+        public var copy: Int?
     }
 
     public enum Failure: LocalizedError, Equatable {
@@ -42,9 +44,9 @@ public struct WorkOrder: Codable, Sendable, Equatable {
         self.scope = scope
         // Home folder paths carry the user's name. Nobody else can use them, so they stay here.
         let home = NSHomeDirectory()
-        parts = kit.parts.map { p in
+        parts = kit.parts.enumerated().map { key, p in
             p.map { Spec(name: $0.name, file: $0.fileName, source: $0.source.name,
-                         path: $0.path.hasPrefix(home) ? $0.fileName : $0.path, bytes: $0.bytes, features: $0.features) }
+                         path: $0.path.hasPrefix(home) ? $0.fileName : $0.path, bytes: $0.bytes, features: $0.features, copy: kit.copy(key) > 0 ? kit.copy(key) : nil) }
         }
     }
 
@@ -72,6 +74,7 @@ public struct WorkOrder: Codable, Sendable, Equatable {
             guard let spec else { continue }
             if let p = byPath[spec.path] ?? byFile["\(spec.file)|\(spec.bytes)"] {
                 kit.parts[key] = p; used.insert(p.path); matched += 1
+                if let c = spec.copy, (1..<Family.of(key: key).keyRange.count).contains(c) { kit.settled = (kit.settled ?? [:]).merging([key: .init(path: p.path, copy: c)]) { $1 } }
             }
         }
         for (key, spec) in parts.enumerated() where kit.parts[key] == nil {

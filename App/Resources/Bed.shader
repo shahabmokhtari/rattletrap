@@ -4,7 +4,7 @@ using namespace metal;
 // Mirrors `BedRenderer.Uniforms` and `BedRenderer.Instance`.
 struct Uniforms { float2 size; float scale; float dark; float2 light; float contrast; float pad; };
 struct Instance {
-    float2 pos; float radius; float kind;   // kind: 0 well, 1 hole, 2 peg, 3 cam, 4 playhead
+    float2 pos; float radius; float kind;   // kind: 0 well, 1 hole, 2 peg, 3 cam, 4 playhead, 5 clamps
     float4 color;
     float rot; float lift; float wobble; float slice;
     float4 grooves;                         // low, mid, high, flash
@@ -55,6 +55,8 @@ static float camDistance(texture2d_array<float> t, float2 p, float2 turn, float 
     return (t.sample(linearClamp, q * 0.5 + 0.5, uint(slice)).r + edge) * zoom;
 }
 
+static float th_(float2 p) { return atan2(p.y, p.x); }
+
 fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buffer(0)]],
                              constant Instance *items [[buffer(1)]], texture2d_array<float> cams [[texture(0)]]) {
     constant Instance &n = items[in.id];
@@ -81,19 +83,34 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
         }
         if (n.kind < 0.5 && n.grooves.w > 0)     // the rim of a struck well, or of one waiting for a part
             o.rgb = mix(o.rgb, float3(0.93), smoothstep(0.030 + aa, 0.030 - aa, abs(r - 0.955)) * n.grooves.w);
-        if (n.kept > 0) {
-            // Three lugs clamp a kept part; around a hole, a ring is the keyboard's place on the rail.
+        if (n.kind > 0.5 && n.kept > 0) {      // around a hole, a ring is the keyboard's place on the rail
             float3 ink = float3(dark ? 0.80 : 0.012);
-            float ring = n.kind < 0.5 ? 0.0 : smoothstep(0.085 + aa, 0.085 - aa, abs(r - 1.10));
-            if (n.kind < 0.5) for (int k = 0; k < 3; k++) {
-                float a = 1.5708 + 2.0944 * k;                 // one straight down, two above
-                float2 along = float2(cos(a), sin(a));
-                float2 q = float2(dot(p, along) - 0.985, dot(p, float2(-along.y, along.x)));
-                float2 box = abs(q) - float2(0.085, 0.120);
-                float lug = length(max(box, 0.0)) + min(max(box.x, box.y), 0.0) - 0.018;
-                ring = max(ring, smoothstep(aa, -aa, lug));
-            }
+            float ring = smoothstep(0.085 + aa, 0.085 - aa, abs(r - 1.10));
             o = mix(o, float4(ink, 1), ring * n.kept);
+        }
+        return o * n.alpha;
+    }
+
+    if (n.kind > 4.5) {                      // three clamps hold a kept part down
+        float4 o = 0;
+        for (int k = 0; k < 3; k++) {
+            float a = 1.5708 + 2.0944 * k;     // one straight down, two above
+            float2 along = float2(cos(a), sin(a)), across = float2(-along.y, along.x);
+            float2 s = p + L * 0.055;          // its shadow, on disc and bed alike
+            float2 q = float2(dot(p, along) - 0.945, dot(p, across)), qs = float2(dot(s, along) - 0.945, dot(s, across));
+            float2 half_ = float2(0.125, 0.062);
+            float2 b = abs(q) - half_, bs = abs(qs) - half_;
+            float d = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.028, ds = length(max(bs, 0.0)) + min(max(bs.x, bs.y), 0.0) - 0.028;
+            float shadow = smoothstep(0.05, -0.04, ds) * 0.5;
+            o = float4(o.rgb * (1 - shadow), max(o.a, shadow));
+            float2 out_ = b.x > b.y ? along * sign(q.x) : across * sign(q.y);
+            float lit = dot(out_, L);
+            float3 steel = float3(dark ? 0.56 : 0.040) * (0.86 + 0.24 * pow(abs(cos(th_(p) + 0.98)), 6.0));
+            float3 edge = steel + (lit > 0 ? float3(dark ? 0.40 : 0.26) * lit : float3(dark ? 0.34 : 0.030) * lit);
+            float3 c = mix(steel, max(edge, 0.0), smoothstep(-0.034, -0.020, d));
+            float bolt = length(q - float2(0.055, 0));
+            c = mix(c, c * (dark ? 0.35 : 0.2), smoothstep(aa, -aa, abs(bolt - 0.030) - 0.006));
+            o = mix(o, float4(c, 1), smoothstep(aa, -aa, d));
         }
         return o * n.alpha;
     }
@@ -148,6 +165,9 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
     }
     float3 c = n.color.rgb * (0.44 + 1.12 * w1 + 0.8 * w2) * lathe + float3(1, 0.99, 0.96) * (0.20 * w1 + 0.11 * w2);
     c *= 1 - 0.5 * min(cut, 1.0);
+    // A blow catches the light. It does not fog the metal, so the shaded side stays dark.
+    c *= 1 + n.grooves.w * (0.22 + 1.15 * w1 + 0.9 * w2);
+    c += float3(1, 0.99, 0.96) * n.grooves.w * (0.30 * w1 + 0.16 * w2);
 
     float cl = dot(normal, L);
     float3 edgeLit = n.color.rgb * (0.40 + 0.85 * max(0.0, cl)) + float3(0.62) * pow(max(0.0, cl), 4.0);
@@ -162,7 +182,6 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
     screw *= 1 - 0.92 * smoothstep(0.022, 0.012, abs(q.x));
     screw = mix(float3(0.004), screw, smoothstep(bore - 0.010, bore - 0.028, r));
     c = mix(c, screw, smoothstep(aa, -aa, r - bore));
-    c = mix(c, c * 1.45 + 0.10, n.grooves.w);
     c += n.hover * 0.045;
     if (u.contrast > 0.5) c = mix(c, float3(dark ? 1.0 : 0.0), smoothstep(-0.05, -0.03, d) * 0.85);
     return mix(float4(0, 0, 0, shadow), float4(c, 1), a) * n.alpha;

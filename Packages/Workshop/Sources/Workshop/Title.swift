@@ -5,9 +5,9 @@ import Synchronization
 /// The real file name stays one hover away.
 public enum Title {
     /// Labels for machines: builds, devices, dates, render settings.
-    nonisolated(unsafe) private static let codes = try! Regex("^(EncoreInfinitum|ML|FPO|SAE|Announce|[DJb]\\d{2,3}|(?=[0-9A-F]*\\d)[0-9A-F]{8,}|[vV]\\d{1,2}|\\d{6,8})$").ignoresCase()
+    nonisolated(unsafe) private static let codes = try! Regex("^(EncoreInfinitum|ML|FPO|SAE|Announce|[DJb]\\d{2,3}|(?=[0-9A-F]*\\d)[0-9A-F]{8,}|\\d{6,8})$").ignoresCase()
     /// Initials of the team a file belongs to: "KNMac", "PXPeople", "msosndSort", "MU_Out".
-    nonisolated(unsafe) private static let owner = try! Regex("^(msosnd(?=[A-Z])|(?!MIDI)[A-Z]{2,3}(?=[A-Z][a-z])|[A-Z]{2,3}\\d?_(?=[A-Za-z])|vc~|ax_|(rt|dt)-)")
+    nonisolated(unsafe) private static let owner = try! Regex("^(?!(?:NO|ON|OFF|LOW|YES|UP|NEW|OLD|BIG|END|RUN|HIT|GO|IN|OUT|TOP|MID|TV|USB|SMS|LED|DJ|MIDI|AC|PC|FM|AM|UFO|FX|BT|HD|CD)(?:_|[A-Z][a-z]))(msosnd(?=[A-Z])|[A-Z]{2,3}(?=[A-Z][a-z])|[A-Z]{2,3}\\d?_(?=[A-Za-z])|vc~|ax_|(rt|dt)-)")
     private static let spelled: [String: String] = [
         "cept": "Europe", "uk": "UK", "hk": "Hong Kong", "aus": "Australia", "jbl": "JBL", "fx": "FX", "midi": "MIDI", "airdrop": "AirDrop", "cmdbar": "Toolbar", "dtmf": "Dial Tone", "ansi": "America",
         "carplay": "CarPlay", "siri": "Siri", "fmd": "Find My", "ii": "II", "3m": "3 Minutes", "10s": "10 Seconds", "usb": "USB",
@@ -22,6 +22,7 @@ public enum Title {
 
     private static let known = Mutex<[String: String]>([:])
     /// The same, remembered: lists ask for thousands of names at a time.
+    public static func learn(_ titles: [String: String]) { known.withLock { $0.merge(titles) { $1 } } }
     static func of(_ file: String) -> String {
         if let t = known.withLock({ $0[file] }) { return t }
         let t = plain(file)
@@ -37,6 +38,8 @@ public enum Title {
         let written = s.contains(" ")
         s = s.replacing(#/[-_][Aa]nnounce$/#, with: "").replacingOccurrences(of: "~", with: " ")
         var words = s.split { $0 == " " || $0 == "_" || (!written && $0 == "-") }.map(String.init).filter { $0.wholeMatch(of: codes) == nil }
+        // A version inside a name is noise. At the end it may be all that tells two sounds apart.
+        words = words.enumerated().filter { i, w in i == words.count - 1 || w.wholeMatch(of: #/[vV]\d{1,2}/#) == nil }.map(\.1)
         if !written {
             words = words.flatMap { w in
                 w.replacing(#/(\d)to(\d)/#) { "\($0.1) to \($0.2)" }
@@ -46,10 +49,10 @@ public enum Title {
                     .split(separator: " ").map(String.init)
             }
             // Catalogue numbers at the end say nothing: "seagulls-chatting-385".
-            if words.count > 1, let n = words.last, n.count >= 3, n.allSatisfy(\.isNumber) { words.removeLast() }
-            words = words.flatMap { $0.count > 5 && $0.allSatisfy(\.isLowercase) ? split($0) : [$0] }
+            if words.count > 2, let n = words.last, n.count >= 3, n.first != "0", n.allSatisfy(\.isNumber) { words.removeLast() }
+            words = words.flatMap { (6...24).contains($0.count) && $0.allSatisfy(\.isLowercase) ? split($0) : [$0] }
         }
-        let isIntro = words.first?.lowercased() == "intro"
+        let isIntro = file.hasPrefix("intro-")   // VoiceOver introduces itself in every language it speaks
         let out = words.enumerated().map { i, w -> String in
             let low = w.lowercased()
             if isIntro, i == 1, low.count == 2, let language = Locale(identifier: "en").localizedString(forLanguageCode: low) { return language }
@@ -59,7 +62,7 @@ public enum Title {
             return w.prefix(1).uppercased() + w.dropFirst()
         }.joined(separator: " ")
         // Too little left to be a name. A short name of its own, such as "A1" or one in Chinese, was never the problem.
-        if out.count(where: \.isLetter) < 3 { return file.isEmpty || file.count > 12 ? "Unnamed Sound" : file }
+        if out.count(where: \.isLetter) < 3 { return file.isEmpty || (file.count > 12 && file.contains(where: \.isLetter)) ? "Unnamed Sound" : file }
         return out
     }
 

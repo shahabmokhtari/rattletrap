@@ -62,7 +62,7 @@ final class FreshMenu: NSMenu, NSMenuDelegate {
             BlockItem("Look Inside an App…", "O", .command) { Panels.strip(bench) }, line(),
             standard("Close", #selector(NSWindow.performClose(_:)), "w"),
             BlockItem("Save Work Order…", "s", refresh: ready()) { Panels.save(bench) },
-            BlockItem("Share Work Order…", refresh: ready()) { Panels.share(bench) }, line(),
+            BlockItem("Send to a Friend…", refresh: ready()) { Panels.share(bench) }, line(),
             BlockItem("Export Audio…", "e", refresh: ready { !bench.groove.isEmpty }) { Panels.export(bench) },
         ])
 

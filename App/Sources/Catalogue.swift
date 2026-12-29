@@ -10,20 +10,43 @@ struct Catalogue: View {
     @FocusState private var isSearching: Bool
     @FocusState private var isListing: Bool
 
-    private var hits: [Part] {
-        let words = query.lowercased().split(separator: " ")
-        guard !words.isEmpty else { return [] }
-        let verdicts = bench.library.verdicts
-        // Names first, then apps, then what the sound resembles.
-        var ranked: [[Part]] = [[], [], []]
-        for p in bench.library.shelves.lazy.flatMap(\.parts) {
-            let name = (p.title + " " + p.name).lowercased(), app = name + " " + p.source.name.lowercased()
-            if words.allSatisfy({ name.contains($0) }) { ranked[0].append(p) } else if words.allSatisfy({ app.contains($0) }) { ranked[1].append(p) } else if let r = verdicts[p.path]?.resembles, !r.isEmpty {
-                let all = app + " " + r.map(Plain.searchable).joined(separator: " ")
-                if words.allSatisfy({ all.contains($0) }) { ranked[2].append(p) }
+    @State private var finder = Finder()
+    private var hits: [Part] { finder.hits(query, in: bench.library) }
+
+    /// Searches thousands of names between two key presses, and never twice for the same question.
+    @MainActor private final class Finder {
+        private struct Line { var part: Part; var name: String; var all: String }
+        private var lines: [Line] = [], edition = -1, asked = "", heard = -1, answer: [Part] = []
+        private var labels: [String: String] = [:]
+
+        func hits(_ query: String, in library: Library) -> [Part] {
+            let words = query.lowercased().split(separator: " ").map(String.init), verdicts = library.verdicts, shelves = library.shelves
+            guard !words.isEmpty else { return [] }
+            if edition != library.edition {
+                lines = shelves.flatMap { s in
+                    let app = s.source.name.lowercased()
+                    return s.parts.map { p in let n = "\(p.title) \(p.name)".lowercased(); return Line(part: p, name: n, all: n + " " + app) }
+                }
+                edition = library.edition; heard = -1
             }
+            let q = words.joined(separator: " ")
+            if q == asked, heard == verdicts.count { return answer }
+            // Names first, then apps, then what the sound resembles.
+            var ranked: [[Part]] = [[], [], []]
+            for l in lines {
+                if words.allSatisfy({ l.name.contains($0) }) { ranked[0].append(l.part) } else if words.allSatisfy({ l.all.contains($0) }) { ranked[1].append(l.part) } else if let r = verdicts[l.part.path]?.resembles, !r.isEmpty {
+                    let likeness = r.map(spoken)
+                    if words.allSatisfy({ w in l.all.contains(w) || likeness.contains { $0.contains(w) } }) { ranked[2].append(l.part) }
+                }
+            }
+            asked = q; heard = verdicts.count; answer = ranked.flatMap { $0 }
+            return answer
         }
-        return ranked.flatMap { $0 }
+        private func spoken(_ label: String) -> String {
+            if let s = labels[label] { return s }
+            let s = Plain.searchable(label); labels[label] = s
+            return s
+        }
     }
 
     var body: some View {
@@ -46,7 +69,7 @@ struct Catalogue: View {
             let found = hits
             if query.isEmpty { shelves } else if found.isEmpty { nothing } else { results(found) }
 
-            Text(bench.library.isListening && !query.isEmpty ? "Still listening to \(max(1, bench.library.count - bench.library.verdicts.count).formatted()) sounds. More may turn up by what they sound like."
+            Text(bench.library.isListening && !query.isEmpty ? "Still sorting \(max(1, bench.library.count - bench.library.verdicts.count).formatted()) sounds by what they sound like. More may turn up."
                  : "Pick a sound to hear it, then press the key it should live on. Drop an app here to use only its sounds.")
                 .font(.system(size: 12)).lineSpacing(2).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16).padding(.vertical, 12)
@@ -87,11 +110,16 @@ struct Catalogue: View {
                 } label: { ShelfRow(bench: bench, shelf: shelf) { if !open.insert(shelf.id).inserted { open.remove(shelf.id) } } }
             }
         }
-        .listStyle(.sidebar).scrollContentBackground(.hidden)
+        .listStyle(.sidebar).scrollContentBackground(.hidden).mask { Self.fade }
+    }
+
+    /// Rows sink away at the bottom, so that a half one never looks like a mistake.
+    private static var fade: some View {
+        VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28) }
     }
 
     private func results(_ parts: [Part]) -> some View {
-        List(parts, selection: $selection) { row($0, showsSource: true) }.focused($isListing).listStyle(.sidebar).scrollContentBackground(.hidden)
+        List(parts, selection: $selection) { row($0, showsSource: true) }.focused($isListing).listStyle(.sidebar).scrollContentBackground(.hidden).mask { Self.fade }
     }
 
     static func length(_ s: Double) -> String {

@@ -18,6 +18,8 @@ import Workshop
     /// Told about each sound shown in passing.
     @ObservationIgnored var onPass: ((Part) -> Void)?
     private(set) var parts: [Part] = []
+    /// Grows with every change to the shelves, so that a search knows when to start over.
+    @ObservationIgnored private(set) var edition = 0
     private(set) var shelves: [Shelf] = []
     private(set) var newcomers: [Part] = []
     /// Unique sounds.
@@ -33,6 +35,8 @@ import Workshop
         var version = current
         var parts: [Part]
         var verdicts: [String: Hearing.Verdict]
+        /// Working out two thousand titles takes a second, so it is done once.
+        var titles: [String: String]
     }
 
     init(store: URL?) { self.store = store }
@@ -43,7 +47,7 @@ import Workshop
         let s = await Task.detached { () -> Snapshot? in
             guard let d = try? Data(contentsOf: store), let s = try? JSONDecoder().decode(Snapshot.self, from: d),
                   s.version == Snapshot.current, !s.parts.isEmpty else { return nil }
-            for p in s.parts { _ = p.title }   // names are worked out here, not while the window waits
+            Title.learn(s.titles)
             return s
         }.value
         guard let s else { return false }
@@ -120,7 +124,7 @@ import Workshop
                 for start in stride(from: 0, to: files.count, by: slice) {
                     group.addTask {
                         files[start..<min(files.count, start + slice)].compactMap { f in
-                            Analyzer.analyze(path: f.path).map { Part(path: f.path, bytes: f.bytes, source: source, features: $0) }
+                            Analyzer.analyze(path: f.path).map { let p = Part(path: f.path, bytes: f.bytes, source: source, features: $0); _ = p.title; return p }
                         }
                     }
                 }
@@ -200,6 +204,7 @@ import Workshop
 
     private func adopt(_ found: [Part]) {
         parts = found.sorted { $0.path < $1.path }
+        edition += 1
         count = Set(parts.map(Self.identity)).count
         shelves = Dictionary(grouping: parts, by: \.source)
             .map { Shelf(source: $0.key, parts: Self.unique($0.value).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) }
@@ -215,8 +220,9 @@ import Workshop
 
     private func save() {
         guard let store else { return }
-        let s = Snapshot(parts: parts, verdicts: verdicts)
+        let parts = parts, verdicts = verdicts
         Task.detached(priority: .utility) {
+            let s = Snapshot(parts: parts, verdicts: verdicts, titles: Dictionary(parts.map { ($0.name, $0.title) }, uniquingKeysWith: { a, _ in a }))
             try? FileManager.default.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
             if let d = try? JSONEncoder().encode(s) { try? d.write(to: store, options: .atomic) }
         }

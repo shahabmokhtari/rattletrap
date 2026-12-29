@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import SoundAnalysis
 import Testing
 import Workshop
 @testable import PercussiveMaintenance
@@ -185,7 +186,9 @@ import Workshop
         let f = mac.root.appending(path: "loose.wav")
         try Exporter.write(left: (0..<9000).map { sin(Float($0) * 0.05) }, right: .init(repeating: 0, count: 9000), to: f)
         b.take([f], at: 17)
-        #expect(await until { b.kit.parts[17]?.name == "loose" })
+        #expect(await until { b.kit.parts[17]?.name == "loose" }); #expect(b.kit.kept == [17])
+        b.newParts(); try await Task.sleep(for: .milliseconds(600))
+        #expect(b.kit.parts[17]?.name == "loose")
         try Data("x".utf8).write(to: mac.root.appending(path: "a.txt"))
         b.take([mac.root.appending(path: "a.txt")], at: 1)
         #expect(await until { b.notice?.isProblem == true })
@@ -311,5 +314,62 @@ import Workshop
         let one = try PretendMac(apps: ["One"], sounds: 1), c = one.bench(); await c.open()
         c.newParts()
         #expect(await until { c.notice != nil }); #expect(c.isReady)
+    }
+
+    @Test func everyLabelReadsLikeEnglish() throws {
+        let labels = try SNClassifySoundRequest(classifierIdentifier: .version1).knownClassifications.map { $0.replacingOccurrences(of: "_", with: " ") }
+        #expect(Set(Plain.special.keys).subtracting(labels).isEmpty)       // a label with a typo would never be used
+        for l in labels {
+            let w = Plain.words(l)
+            #expect(w.split(separator: " ").count <= 4, "\(w)")
+            #expect(!w.hasPrefix("a a") && !w.hasPrefix("a e") && !w.hasPrefix("a i") && !w.hasPrefix("a o"), "\(w)")
+        }
+    }
+
+    @Test func aKeptSoundNeverChangesPitch() async throws {
+        let mac = try PretendMac(apps: ["Few"], sounds: 3), b = mac.bench(); await b.open()
+        for k in [13, 18, 24] { b.toggleKept(k) }
+        let kept = [13, 18, 24].map { b.sound($0) }
+        #expect(kept.allSatisfy { $0 != nil })
+        for _ in 0..<6 {
+            let before = b.kit
+            b.newParts()
+            #expect(await until { b.kit != before })
+            try await Task.sleep(for: .milliseconds(150))
+            for (k, was) in zip([13, 18, 24], kept) { #expect(b.sound(k)?.ratio == was?.ratio); #expect(b.sound(k)?.cam.size == was?.cam.size) }
+        }
+    }
+
+    @Test func aWorkOrderWinsOverNewSoundsStillOnTheirWay() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        let file = mac.root.appending(path: "mine.workorder"), saved = b.kit.parts
+        b.save(to: file); b.newGroove()
+        b.newParts(); b.openWorkOrder(file)
+        try await Task.sleep(for: .seconds(1.2))
+        #expect(b.kit.parts == saved)
+        b.newGroove(); let end = b.state
+        b.newParts(); b.performUndo()
+        try await Task.sleep(for: .seconds(1)); #expect(b.undo.canRedo)
+        b.performRedo(); #expect(b.state == end)
+    }
+
+    @Test func theLastAppDroppedWins() async throws {
+        let mac = try PretendMac(), big = try PretendMac(apps: ["Big"], sounds: 220), small = try PretendMac(apps: ["Small"], sounds: 4), b = mac.bench(); await b.open()
+        b.take([big.apps.appending(path: "Big.app")], at: nil); b.take([small.apps.appending(path: "Small.app")], at: nil)
+        #expect(await until { b.scope?.name == "Small" })
+        #expect(await until { b.library.shelves.contains { $0.source.name == "Big" } })
+        try await Task.sleep(for: .seconds(1))
+        #expect(b.scope?.name == "Small"); #expect(b.isStripping == nil)
+    }
+
+    @Test func aFolderDroppedDuringTheSearchLeavesNewSoundsWorking() async throws {
+        let mac = try PretendMac(sounds: 120), b = mac.bench()
+        let opening = Task { await b.open() }
+        b.take([mac.apps], at: nil)
+        await opening.value
+        try await Task.sleep(for: .milliseconds(800))
+        let before = b.kit
+        b.newParts()
+        #expect(await until { b.kit != before })
     }
 }

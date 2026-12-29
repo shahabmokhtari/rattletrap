@@ -244,12 +244,20 @@ final class StageNSView: MTKView {
         let t = target(e)
         guard t != bench.stage.hover else { return }
         bench.stage.hover = t
+        point(at: t)
         if case .well(let k) = t, !bench.isRunning { bench.show(k) }
         if case .hole(let l, let s) = t, let p = bench.stage.pegs[l][s], !bench.isRunning { bench.show(p.key) }
         bench.stage.busy(until: bench.stage.now + 0.05)
         bench.stage.invalidate()
     }
-    override func mouseExited(with e: NSEvent) { bench.stage.hover = nil; bench.stage.invalidate() }
+    /// Five to ten keys share a lane, so a peg shows which of them it plays.
+    private func point(at t: BenchLayout.Target?) {
+        var key: Int?
+        if case .hole(let l, let s)? = t { key = bench.stage.pegs[l][s]?.key }
+        if bench.pointed != key { bench.pointed = key }
+    }
+
+    override func mouseExited(with e: NSEvent) { point(at: nil); bench.stage.hover = nil; bench.stage.invalidate() }
 
     override func menu(for e: NSEvent) -> NSMenu? {
         guard case .well(let k) = target(e), let part = bench.kit.parts[k] else { return nil }
@@ -327,7 +335,7 @@ final class StageNSView: MTKView {
         func frame(_ c: CGPoint, _ r: CGFloat) -> NSRect { NSRect(x: c.x - r, y: bounds.height - c.y - r, width: 2 * r, height: 2 * r) }
         for k in 0..<keyCount {
             let part = bench.kit.parts[k]
-            wells[k].setAccessibilityLabel(part.map { "\(letters[k]), \(Family.of(key: k).singular), \($0.name) from \($0.source.name)\(bench.kit.kept.contains(k) ? ", kept" : "")" } ?? "\(letters[k]), empty")
+            wells[k].setAccessibilityLabel(part.map { "\(letters[k]), \(Family.of(key: k).singular), \($0.title) from \($0.source.name)\(bench.kit.kept.contains(k) ? ", kept" : "")" } ?? "\(letters[k]), empty")
             wells[k].setAccessibilityFrameInParentSpace(frame(plan.well(k), plan.wellRadius))
         }
         for l in 0..<5 {
