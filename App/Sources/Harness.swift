@@ -55,7 +55,7 @@ import Workshop
             NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
             try? await Task.sleep(for: .milliseconds(400)); log("active=\(NSApp.isActive) key=\(w.isKeyWindow)")
         case "menus":
-            for m in NSApp.mainMenu?.items ?? [] { m.submenu?.update(); log("\(m.title): " + (m.submenu?.items.map { $0.isSeparatorItem ? "|" : $0.title + ($0.isEnabled ? "" : " (off)") + ($0.keyEquivalent.isEmpty ? "" : " [\($0.keyEquivalent == "\u{8}" ? "del" : $0.keyEquivalent)]") }.joined(separator: ", ") ?? "")) }
+            for m in NSApp.mainMenu?.items ?? [] { m.submenu?.update(); log("\(m.title): " + (m.submenu?.items.map { $0.isSeparatorItem ? "|" : $0.title + ($0.isHidden ? " (hidden)" : "") + ($0.isAlternate ? " (alternate)" : "") + ($0.keyEquivalentModifierMask.contains(.function) ? " fn" : "") + ($0.isEnabled ? "" : " (off)") + ($0.keyEquivalent.isEmpty ? "" : " [\($0.keyEquivalent == "\u{8}" ? "del" : $0.keyEquivalent)]") }.joined(separator: ", ") ?? "")) }
         case "ready": while !bench.isReady || bench.library.phase != .ready { try? await Task.sleep(for: .milliseconds(20)) }
         case "size": w.setContentSize(NSSize(width: Double(a[1])!, height: Double(a[2])!))
         case "look": NSApp.appearance = NSAppearance(named: a[1] == "dark" ? .darkAqua : .aqua)

@@ -97,8 +97,8 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
             float a = 1.5708 + 2.0944 * k;     // one straight down, two above
             float2 along = float2(cos(a), sin(a)), across = float2(-along.y, along.x);
             float2 s = p + L * 0.055;          // its shadow, on disc and bed alike
-            float2 q = float2(dot(p, along) - 0.945, dot(p, across)), qs = float2(dot(s, along) - 0.945, dot(s, across));
-            float2 half_ = float2(0.125, 0.062);
+            float2 q = float2(dot(p, along) - 0.915, dot(p, across)), qs = float2(dot(s, along) - 0.915, dot(s, across));
+            float2 half_ = float2(0.155, 0.080);
             float2 b = abs(q) - half_, bs = abs(qs) - half_;
             float d = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.028, ds = length(max(bs, 0.0)) + min(max(bs.x, bs.y), 0.0) - 0.028;
             float shadow = smoothstep(0.05, -0.04, ds) * 0.5;
@@ -109,7 +109,7 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
             float3 edge = steel + (lit > 0 ? float3(dark ? 0.40 : 0.26) * lit : float3(dark ? 0.34 : 0.030) * lit);
             float3 c = mix(steel, max(edge, 0.0), smoothstep(-0.034, -0.020, d));
             float bolt = length(q - float2(0.055, 0));
-            c = mix(c, c * (dark ? 0.35 : 0.2), smoothstep(aa, -aa, abs(bolt - 0.030) - 0.006));
+            c = mix(c, c * (dark ? 0.35 : 0.2), smoothstep(aa, -aa, abs(bolt - 0.036) - 0.006));
             o = mix(o, float4(c, 1), smoothstep(aa, -aa, d));
         }
         return o * n.alpha;

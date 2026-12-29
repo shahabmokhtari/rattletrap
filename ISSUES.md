@@ -146,3 +146,31 @@ A separate reviewer wrote tests against a copy of the project. Each defect was f
 | 88 | "Recording" was 3.86:1 in light | White, 7:1 | Seen |
 | 89 | With four sounds, New Sounds changed almost nothing (own finding) | They are dealt out anew each time. If there is truly nothing else, it says so | Test, seen |
 | 90 | On a small display with the catalogue open, "New sou..." | The row of controls gets smaller words before it cuts any | Built, see round 5 |
+
+## Round 5
+
+Own abuse and shortcut run, a designer, a first-time user, and a bug hunt in the code new since round 4.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 91 | Quitting with the catalogue open resized a live list and logged a re-entrancy warning | The narrower frame is worked out and saved; the window is left alone | Seen, log clean |
+| 92 | "sounds like a mallet percussion" in the headline | All 303 labels are phrases a person would say | Test over every label |
+| 93 | A kept sound changed pitch and size when its neighbours changed | A kept or placed sound settles its pitch; work orders carry it | Test, seen |
+| 94 | A sound placed by hand was thrown away by New Sounds | Placing keeps it | Test |
+| 95 | A work order opened while New Sounds was busy lost its sounds; undo at that moment lost redo | Whatever is asked for last wins | Test |
+| 96 | A large app dropped before a small one won in the end | Same rule, counted from the drop | Test |
+| 97 | The window grew by the width of the catalogue after some trips through full screen | It is settled on the way out | Real full screen, 1180 before and after |
+| 98 | A folder dropped during the first search left New Sounds dead and silent | The scope is checked again after the search, and an empty one says so | Test |
+| 99 | Dropping an app with 2,000 sounds froze the window for 1.2 s | Titles are worked out off the main thread and remembered | By reading and the hunt's measurement (0.15 s) |
+| 100 | "NO_signal" became "Signal", `kick-v1` and `kick-v2` both "Kick" | Real words and last versions stay | Test |
+| 101 | VoiceOver read raw file names on the keys | Titles | By reading |
+| 102 | Search took 80 ms a letter with 8,000 sounds | One prepared line per sound, and no repeated work | Built; timing in round 6 |
+| 103 | First search showed "Delete" beside the Word icon in huge type | The headline says what is happening; the found sound is in the line below | Seen |
+| 104 | No visible way to save or send | The menu in the row is called Save and offers saving, sending and exporting; a tip says so later | Seen |
+| 105 | Clamps lay under the disc like tape | Bevelled, bolted, above the disc, with a shadow | Seen, light and dark |
+| 106 | A blow fogged the metal | Highlights flare, shadows stay | Seen |
+| 107 | Help cut off its own example's name, and its privacy line contradicted sending | Two lines and a shorter name; "Apart from what you send yourself" | Seen |
+| 108 | A sliver of a row above the catalogue's footnote | Rows fade out | Seen |
+| 109 | Pegs did not say which key they play | Pointing at one lights its key | Built, see round 6 |
+| 110 | View had no Enter Full Screen (own finding: a comment claimed AppKit adds it) | A standard item | Read from the live menu, used both ways |
+| 111 | "Wl Completion Sound 13a69e47a3545e…" as a headline (own finding) | Checksums are dropped | Test |

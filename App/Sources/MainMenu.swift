@@ -82,7 +82,8 @@ final class FreshMenu: NSMenu, NSMenuDelegate {
 
         let view = menu("View", [
             BlockItem("Show Catalogue", "l", refresh: titled { bench.isCatalogueOpen ? "Hide Catalogue" : "Show Catalogue" }) { bench.isCatalogueOpen.toggle() },
-            // AppKit adds Enter Full Screen here by itself.
+            line(),
+            standard("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ])
 
         let machine = menu("Machine", [
