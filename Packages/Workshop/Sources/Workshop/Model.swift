@@ -91,6 +91,12 @@ public struct Features: Codable, Sendable, Equatable {
         }
     }
 
+    /// The same recording shipped twice, perhaps in another format or at another volume.
+    public func isSameSound(as o: Features) -> Bool {
+        abs(hit - o.hit) < 0.012 && abs(log2(max(brightness, 20) / max(o.brightness, 20))) < 0.06
+            && abs(weight - o.weight) < 0.03 && abs(clarity - o.clarity) < 0.04
+    }
+
     /// Distance in a perceptual-ish space. Used to replace a part that another Mac does not have.
     public func distance(to o: Features) -> Float {
         func lg(_ x: Double) -> Float { Float(log2(max(x, 0.005))) }

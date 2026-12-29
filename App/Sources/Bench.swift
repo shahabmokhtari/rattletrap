@@ -1,0 +1,539 @@
+import AppKit
+import Observation
+import Workshop
+
+/// The machine as the user knows it: what is on it, whether it runs, and every change they can undo.
+@MainActor @Observable final class Bench {
+    struct State: Codable, Equatable {
+        var kit = Kit()
+        var groove = Groove()
+        var scope: Source?
+    }
+
+    enum Notice: Equatable {
+        case plain(String)
+        case problem(String)
+        var text: String { switch self { case .plain(let t), .problem(let t): t } }
+        var isProblem: Bool { if case .problem = self { true } else { false } }
+    }
+
+    let library: Library
+    let audio = AudioEngine()
+    @ObservationIgnored let stage = StageState()
+    let undo = UndoManager()
+
+    private(set) var state = State()
+    private(set) var isRunning = false
+    private(set) var isRecording = false
+    /// The key whose part the nameplate describes.
+    private(set) var shown: Int?
+    private(set) var hasPlayed = false
+    private(set) var hasRun = false
+    private(set) var notice: Notice?
+    private(set) var isStripping: String?
+    private(set) var undoVersion = 0
+    var isCatalogueOpen = false
+    /// A sound picked in the catalogue, waiting for a key.
+    var held: Part?
+
+    var kit: Kit { state.kit }
+    var groove: Groove { state.groove }
+    var scope: Source? { state.scope }
+    var isReady: Bool { !state.kit.isEmpty }
+
+    @ObservationIgnored private var machined: [String: Machined] = [:]
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var lastHand = 0.0
+    @ObservationIgnored private var lastSound = 0.0
+    @ObservationIgnored private var recordingStart: State?
+    @ObservationIgnored private var tempoBurst: Double = 0
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    @ObservationIgnored private let roots: @Sendable () -> [String]
+    @ObservationIgnored private let stateStore: URL?
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+
+    static let supportFolder = URL.applicationSupportDirectory.appending(path: "Percussive Maintenance")
+
+    init(support: URL? = Bench.supportFolder, roots: @escaping @Sendable () -> [String] = { Prospector.roots() }) {
+        library = Library(store: support?.appending(path: "parts.json"))
+        stateStore = support?.appending(path: "bench.json")
+        self.roots = roots
+        undo.levelsOfUndo = 200
+        audio.onFailureChange = { [weak self] in
+            guard let self else { return }
+            if let f = self.audio.failure { self.say(.problem(f), for: nil) } else if self.notice?.isProblem == true { self.notice = nil }
+        }
+    }
+
+    // MARK: Opening
+
+    func open() async {
+        let remembered = await library.restore()
+        if remembered {
+            if let old = loadState(), old.kit.parts.contains(where: { $0 != nil }) {
+                await put(old, style: .settle)
+            } else {
+                await firstKit()
+            }
+            // Whatever was installed since last time joins in quietly.
+            let roots = roots
+            await library.look(roots: await Task.detached { roots() }.value)
+            replaceMissing()
+        } else {
+            let roots = roots
+            await library.look(roots: await Task.detached { roots() }.value)
+            if library.parts.isEmpty {
+                say(.problem("No sounds were found on this Mac. Drop an app here to look inside it."), for: nil)
+                return
+            }
+            await firstKit()
+        }
+        library.hearEverythingQuietly()
+    }
+
+    private func firstKit() async {
+        let kit = await buildKit(scope: nil, seed: .random(in: 0 ... .max), keeping: nil)
+        await put(State(kit: kit, groove: .generate(seed: .random(in: 0 ... .max)), scope: nil), style: .firstDrop)
+    }
+
+    /// Builds a kit and throws out any part that turns out to be somebody talking.
+    private func buildKit(scope: Source?, seed: UInt64, keeping old: Kit?) async -> Kit {
+        var kit = KitBuilder.build(from: library.pool(scope), seed: seed, keeping: old)
+        for _ in 0..<3 {
+            await library.hear(kit.parts.compactMap { $0 })
+            let voices = kit.parts.contains { p in p.map { (library.verdicts[$0.path]?.speech ?? 0) >= 0.6 } ?? false }
+            guard voices else { break }
+            kit = KitBuilder.build(from: library.pool(scope), seed: seed, keeping: old)
+        }
+        return kit
+    }
+
+    /// Parts whose app has been deleted make way for their nearest relatives.
+    private func replaceMissing() {
+        let gone = kit.parts.indices.filter { k in kit.parts[k].map { !FileManager.default.fileExists(atPath: $0.path) } ?? false }
+        guard !gone.isEmpty else { return }
+        let pool = library.pool(nil)
+        var next = state, used = Set(kit.parts.compactMap { $0?.path })
+        for k in gone {
+            next.kit.parts[k] = KitBuilder.nearest(to: kit.parts[k]!.features, family: .of(key: k), in: pool, avoiding: used)
+            if let p = next.kit.parts[k] { used.insert(p.path) }
+        }
+        Task { await put(next, style: .swap) }
+    }
+
+    // MARK: Playing
+
+    func strike(_ key: Int, velocity: Float = 1) {
+        guard kit.parts.indices.contains(key), kit.parts[key] != nil else { return }
+        audio.wake()
+        audio.mixer.strike(key, velocity: velocity, record: isRecording && isRunning)
+        lastHand = AudioEngine.now
+        shown = key
+        if !hasPlayed { hasPlayed = true }
+        keepTime()
+    }
+
+    func toggleRunning() { isRunning ? stop() : start() }
+
+    func start() {
+        guard isReady, !isRunning else { return }
+        audio.wake()
+        guard audio.failure == nil else { return }
+        audio.mixer.start()
+        isRunning = true; hasRun = true
+        keepTime()
+    }
+
+    func stop() {
+        guard isRunning else { return }
+        audio.mixer.stop()
+        isRunning = false
+        if isRecording { toggleRecording() }
+        stage.playhead = -1
+        stage.invalidate()
+    }
+
+    func hush() {
+        stop()
+        audio.mixer.hush()
+    }
+
+    func toggleRecording() {
+        guard isReady else { return }
+        isRecording.toggle()
+        recordingStart = isRecording ? state : nil
+        if isRecording { start() }
+    }
+
+    func show(_ key: Int?) {
+        guard let key, kit.parts[key] != nil else { return }
+        lastHand = AudioEngine.now
+        shown = key
+    }
+
+    func audition(_ part: Part) {
+        audio.wake()
+        let mixer = audio.mixer
+        Task {
+            guard let m = await Task.detached(operation: { Machinist.original(part) }).value else {
+                say(.problem("\(part.fileName) could not be read."), for: 5); return
+            }
+            mixer.load(m.samples, key: Mixer.auditionKey)
+            mixer.strike(Mixer.auditionKey)
+            lastSound = AudioEngine.now + m.seconds
+            keepTime()
+        }
+    }
+
+    // MARK: Changing the machine
+
+    func newParts() {
+        guard isReady else { return }
+        let scope = scope, old = kit
+        Task {
+            let kit = await buildKit(scope: scope, seed: .random(in: 0 ... .max), keeping: old)
+            var next = state; next.kit = kit
+            change(to: next, named: "New Parts", style: .swap)
+        }
+    }
+
+    func newGroove() {
+        guard isReady else { return }
+        var next = state
+        repeat { next.groove = .generate(seed: .random(in: 0 ... .max)) } while next.groove.name == groove.name
+        change(to: next, named: "New Groove", style: .none)
+    }
+
+    func clearGroove() {
+        guard !groove.isEmpty else { return }
+        var next = state
+        next.groove = Groove(name: "Blank", tempo: groove.tempo, swing: groove.swing)
+        change(to: next, named: "Clear Groove", style: .none)
+    }
+
+    func swap(_ key: Int) {
+        guard isReady, let p = KitBuilder.swap(key, in: kit, pool: library.pool(scope), seed: .random(in: 0 ... .max)) else { return }
+        mount(p, on: key, named: "Swap Part")
+    }
+
+    func mount(_ part: Part, on key: Int, named: String = "Place Part") {
+        var next = state
+        next.kit.parts[key] = part
+        change(to: next, named: named, style: .swap) { [weak self] in self?.strike(key) }
+    }
+
+    func toggleKept(_ key: Int) {
+        guard kit.parts[key] != nil else { return }
+        var next = state
+        let keep = !next.kit.kept.contains(key)
+        if keep { next.kit.kept.insert(key) } else { next.kit.kept.remove(key) }
+        change(to: next, named: keep ? "Keep Part" : "Release Part", style: .none)
+        shown = key; lastHand = AudioEngine.now
+    }
+
+    func setPeg(_ peg: Peg?, lane: Int, step: Int) {
+        guard let family = Family(rawValue: lane), groove[family, step] != peg else { return }
+        var next = state
+        next.groove[family, step] = peg
+        change(to: next, named: peg == nil ? "Remove Peg" : "Add Peg", style: .none)
+        if let peg, !isRunning { strikeQuietly(peg.key) }
+    }
+
+    /// The part a new peg in this lane plays: the last one struck there, or the one the groove already uses.
+    func partForLane(_ lane: Int) -> Int {
+        let family = Family(rawValue: lane)!
+        if let k = stage.lastInLane[lane] { return k }
+        let used = (0..<Groove.steps).compactMap { groove[family, $0]?.key }
+        return Dictionary(grouping: used, by: { $0 }).max { $0.value.count < $1.value.count }?.key ?? family.keyRange.lowerBound
+    }
+
+    private func strikeQuietly(_ key: Int) {
+        audio.wake(); audio.mixer.strike(key, velocity: 0.8); shown = key; lastHand = AudioEngine.now; keepTime()
+    }
+
+    func setTempo(_ t: Double) { feel("Change Tempo") { $0.tempo = min(Groove.tempoRange.upperBound, max(Groove.tempoRange.lowerBound, t.rounded())) } }
+    func setSwing(_ s: Double) { feel("Change Swing") { $0.swing = min(1, max(0, (s * 100).rounded() / 100)) } }
+
+    /// A drag or a run of key presses is one change, not forty.
+    private func feel(_ name: String, _ edit: (inout Groove) -> Void) {
+        var next = state; edit(&next.groove)
+        guard next != state else { return }
+        let now = AudioEngine.now
+        if now - tempoBurst < 1, undo.undoActionName == name { apply(next, style: .none) } else { change(to: next, named: name, style: .none) }
+        tempoBurst = now
+    }
+
+    func use(only source: Source?) {
+        guard source != scope else { return }
+        held = nil
+        Task {
+            
+            let kit = await buildKit(scope: source, seed: .random(in: 0 ... .max), keeping: nil)
+            guard !kit.isEmpty else { return }
+            var next = state; next.kit = kit; next.scope = source
+            change(to: next, named: source.map { "Use Only \($0.name)" } ?? "Use Everything", style: .firstDrop)
+        }
+    }
+
+    /// Puts sounds from newly installed apps on the keys they suit best.
+    func tryNewcomers() {
+        let fresh = library.newcomers.filter { (library.verdicts[$0.path]?.speech ?? 0) < 0.6 }
+        guard !fresh.isEmpty else { return }
+        var next = state, free = Set(0..<keyCount).subtracting(kit.kept)
+        for p in fresh.prefix(12) {
+            guard let key = free.max(by: { a, b in
+                let x = p.features.fitness(for: .of(key: a)), y = p.features.fitness(for: .of(key: b))
+                return x != y ? x < y : a > b
+            }) else { break }
+            next.kit.parts[key] = p; free.remove(key)
+        }
+        library.forgetNewcomers()
+        change(to: next, named: "Try New Sounds", style: .firstDrop)
+    }
+
+    // MARK: Files
+
+    func take(_ urls: [URL], at key: Int?) {
+        guard let url = urls.first else { return }
+        if url.pathExtension.lowercased() == "workorder" { openWorkOrder(url); return }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return }
+        if isDir.boolValue { strip(url) } else {
+            Task {
+                guard let part = await library.read(url) else {
+                    say(.problem("\(url.lastPathComponent) is not a sound this Mac can read."), for: 6); return
+                }
+                let best = (0..<keyCount).filter { !kit.kept.contains($0) }.max { part.features.fitness(for: .of(key: $0)) < part.features.fitness(for: .of(key: $1)) }
+                mount(part, on: key ?? best ?? 0)
+            }
+        }
+    }
+
+    func strip(_ url: URL) {
+        let name = url.deletingPathExtension().lastPathComponent
+        isStripping = name
+        Task {
+            let shelf = await library.strip(url)
+            isStripping = nil
+            guard let shelf else { say(.plain("\(name) has no sounds inside. It keeps quiet."), for: 6); return }
+            if scope == shelf.source { newParts() } else { use(only: shelf.source) }
+        }
+    }
+
+    func openWorkOrder(_ url: URL) {
+        Task {
+            do {
+                let data = try await Task.detached { try Data(contentsOf: url) }.value
+                let order = try WorkOrder.decode(data)
+                let r = try order.rebuild(from: library.pool(nil) + library.parts)
+                let source = order.scope.flatMap { name in library.shelves.first { $0.source.name == name }?.source }
+                change(to: State(kit: r.kit, groove: order.groove, scope: r.replaced == 0 ? source : nil), named: "Open Work Order", style: .firstDrop)
+                NSDocumentController.shared.noteNewRecentDocumentURL(url)
+                let name = url.deletingPathExtension().lastPathComponent
+                say(.plain(r.replaced == 0 ? "\(name) is on the bench."
+                           : "\(name): \(r.matched) parts were on this Mac, \(r.replaced) were replaced by the nearest thing."), for: 8)
+            } catch let e as WorkOrder.Failure {
+                say(.problem([e.errorDescription, e.recoverySuggestion].compactMap { $0 }.joined(separator: " ")), for: 9)
+            } catch {
+                say(.problem("\(url.lastPathComponent) could not be opened. \(error.localizedDescription)"), for: 9)
+            }
+        }
+    }
+
+    func workOrder() -> WorkOrder { WorkOrder(groove: groove, kit: kit, scope: scope?.name) }
+
+    func save(to url: URL) {
+        do {
+            try workOrder().encoded().write(to: url, options: .atomic)
+            NSDocumentController.shared.noteNewRecentDocumentURL(url)
+            say(.plain("Saved \(url.lastPathComponent). It holds no audio, so it can go to anyone."), for: 6)
+        } catch { say(.problem("The work order was not saved. \(error.localizedDescription)"), for: 9) }
+    }
+
+    func export(to url: URL, loops: Int) {
+        let groove = groove
+        let sounds = Dictionary(uniqueKeysWithValues: (0..<keyCount).compactMap { k in sound(k).map { (k, $0.samples) } })
+        say(.plain("Exporting \(url.lastPathComponent)"), for: nil)
+        Task {
+            do {
+                try await Task.detached {
+                    let (l, r) = Mixer.export(groove: groove, sounds: sounds, loops: loops)
+                    try Exporter.write(left: l, right: r, to: url)
+                }.value
+                say(.plain("Exported \(url.lastPathComponent)."), for: 6)
+            } catch { say(.problem("The audio was not exported. \(error.localizedDescription)"), for: 9) }
+        }
+    }
+
+    func say(_ n: Notice?, for seconds: Double?) {
+        noticeTask?.cancel()
+        notice = n
+        if let n { AccessibilityNotification.Announcement(n.text).post() }
+        guard let seconds, n != nil else { return }
+        noticeTask = Task { try? await Task.sleep(for: .seconds(seconds)); if !Task.isCancelled { notice = nil } }
+    }
+
+    // MARK: State
+
+    private func change(to next: State, named name: String, style: StageState.Arrival, then: (() -> Void)? = nil) {
+        registerUndo(from: state, named: name)
+        apply(next, style: style, then: then)
+    }
+
+    private func registerUndo(from old: State, named name: String) {
+        undo.registerUndo(withTarget: self) { b in
+            let now = b.state
+            b.registerUndo(from: now, named: name)
+            b.recordingStart = b.isRecording ? old : nil
+            b.apply(old, style: old.kit.parts == now.kit.parts ? .none : .swap)
+        }
+        undo.setActionName(name)
+        undoVersion += 1
+    }
+    func performUndo() { guard undo.canUndo else { return }; undo.undo(); undoVersion += 1 }
+    func performRedo() { guard undo.canRedo else { return }; undo.redo(); undoVersion += 1 }
+
+    private func apply(_ next: State, style: StageState.Arrival, then: (() -> Void)? = nil) {
+        let old = commit(next)
+        Task { await fit(next, over: old, style: style); then?() }
+    }
+
+    private func put(_ next: State, style: StageState.Arrival) async {
+        let old = commit(next)
+        await fit(next, over: old, style: style)
+    }
+
+    /// The model and the groove change at once, so quick successive edits build on each other.
+    private func commit(_ next: State) -> State {
+        let old = state
+        state = next
+        if next.groove != old.groove { sendGroove(next.groove, old: old.groove) }
+        stage.sync(next)
+        if !audio.isRunning { audio.mixer.pump() }
+        rememberSoon()
+        return old
+    }
+
+    /// Machines the parts that are new, loads them and moves the stage.
+    private func fit(_ next: State, over old: State, style: StageState.Arrival) async {
+        let changed = (0..<keyCount).filter { next.kit.parts[$0] != old.kit.parts[$0] }
+        if !changed.isEmpty {
+            let jobs = changed.compactMap { k in next.kit.parts[k].map { (k, $0) } }.filter { machined[Self.tag($0.0, $0.1)] == nil }
+            let made = await Self.machine(jobs)
+            for (tag, m) in made { machined[tag] = m }
+            var landed: [Int] = []
+            // A later change may have overtaken this one while the parts were being cut.
+            for k in changed where state.kit.parts[k] == next.kit.parts[k] {
+                let m = next.kit.parts[k].flatMap { machined[Self.tag(k, $0)] }
+                audio.mixer.load(m?.samples, key: k)
+                if let m { stage.setCam(m, key: k); landed.append(k) } else { stage.clear(key: k); state.kit.parts[k] = nil }
+            }
+            stage.arrive(landed, style: style)
+            if style == .firstDrop { ring(landed) }
+            trimCache()
+        }
+        stage.sync(state)
+        if !audio.isRunning { audio.mixer.pump() }
+        if let s = shown, state.kit.parts[s] == nil { shown = nil }
+        rememberSoon()
+    }
+
+    /// The tones sound as they land, low to high.
+    private func ring(_ keys: [Int]) {
+        let tones = keys.filter { Family.of(key: $0) == .tones }
+        guard !isRunning, !tones.isEmpty else { return }
+        audio.wake(); keepTime()
+        Task {
+            for k in tones {
+                let wait = stage.landing(k) - AudioEngine.now - audio.latency
+                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                guard !isRunning else { return }
+                audio.mixer.strike(k, velocity: 0.42)
+            }
+        }
+    }
+
+    private func sendGroove(_ g: Groove, old: Groove) {
+        for f in Family.allCases { for s in 0..<Groove.steps where g[f, s] != old[f, s] { audio.mixer.set(g[f, s], family: f, step: s) } }
+        if g.tempo != old.tempo { audio.mixer.setTempo(g.tempo) }
+        if g.swing != old.swing { audio.mixer.setSwing(g.swing) }
+    }
+
+    func sound(_ key: Int) -> Machined? { kit.parts[key].flatMap { machined[Self.tag(key, $0)] } }
+
+    private nonisolated static func tag(_ key: Int, _ p: Part) -> String { "\(key)|\(p.path)" }
+    private nonisolated static func machine(_ jobs: [(Int, Part)]) async -> [(String, Machined)] {
+        await withTaskGroup(of: (String, Machined)?.self) { group in
+            for (k, p) in jobs { group.addTask { Machinist.machine(p, forKey: k).map { (tag(k, p), $0) } } }
+            return await group.reduce(into: []) { if let r = $1 { $0.append(r) } }
+        }
+    }
+    private func trimCache() {
+        guard machined.count > 600 else { return }
+        let live = Set((0..<keyCount).compactMap { k in kit.parts[k].map { Self.tag(k, $0) } })
+        machined = machined.filter { live.contains($0.key) }
+    }
+
+    // MARK: Time
+
+    /// Collects what the audio thread reports. Runs only while something may be sounding.
+    private func keepTime() {
+        lastSound = max(lastSound, AudioEngine.now)
+        guard timer == nil else { return }
+        let t = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+        t.tolerance = 0.004
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func tick() {
+        let latency = audio.latency
+        audio.mixer.drain { e in
+            switch e.kind {
+            case .stepped: if isRunning { stage.step(e.step, at: e.time + latency) }
+            case .stopped: stage.playhead = -1
+            case .struck:
+                guard e.key < keyCount else { return }
+                stage.strike(e.key, velocity: e.velocity, at: e.byHand ? AudioEngine.now : e.time + latency, seconds: sound(e.key)?.seconds ?? 0.3)
+                lastSound = max(lastSound, e.time + (sound(e.key)?.seconds ?? 0))
+                if e.recorded { recorded(e) }
+                // While the machine plays by itself, the nameplate names one part per beat.
+                if !e.byHand, e.step % 4 == 0, AudioEngine.now - lastHand > 2.5, Family.of(key: e.key) != .ticks, Family.of(key: e.key) != .thuds { shown = e.key }
+            }
+        }
+        audio.sleepIfIdle(playing: isRunning || AudioEngine.now < lastSound + 1)
+        if !audio.isRunning { audio.mixer.pump(); timer?.invalidate(); timer = nil }
+    }
+
+    private func recorded(_ e: Mixer.Event) {
+        if let start = recordingStart {
+            registerUndo(from: start, named: "Recording")
+            recordingStart = nil
+        }
+        state.groove[.of(key: e.key), e.step] = Peg(key: e.key, velocity: e.velocity)
+        stage.sync(state)
+        rememberSoon()
+    }
+
+    // MARK: Memory
+
+    private func rememberSoon() {
+        guard let stateStore else { return }
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.6))
+            guard !Task.isCancelled, let self else { return }
+            self.remember(at: stateStore)
+        }
+    }
+    func rememberNow() { if let stateStore, isReady { remember(at: stateStore) } }
+    private func remember(at url: URL) {
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let d = try? JSONEncoder().encode(state) { try? d.write(to: url, options: .atomic) }
+    }
+    private func loadState() -> State? {
+        guard let stateStore, let d = try? Data(contentsOf: stateStore), let s = try? JSONDecoder().decode(State.self, from: d),
+              s.groove.isValid, s.kit.parts.count == keyCount else { return nil }
+        return s
+    }
+}

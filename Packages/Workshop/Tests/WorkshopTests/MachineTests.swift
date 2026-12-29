@@ -173,3 +173,15 @@ import Testing
         #expect(!text.contains(NSUserName() + "\\/")); #expect(!text.contains(NSHomeDirectory()))
     }
 }
+
+@Suite struct TwinTests {
+    @Test func theSameRecordingIsNotUsedTwice() {
+        var pool = fakePool(120)
+        pool += pool.map { p in var t = p; t.path = "/Twin" + p.path.replacingOccurrences(of: ".aif", with: "-copy.wav"); t.features.peak *= 0.5; return t }
+        let kit = KitBuilder.build(from: pool, seed: 8)
+        for f in Family.allCases {
+            let ps = f.keyRange.compactMap { kit.parts[$0] }
+            for (i, a) in ps.enumerated() { for b in ps[(i + 1)...] { #expect(!a.features.isSameSound(as: b.features)) } }
+        }
+    }
+}

@@ -122,6 +122,17 @@ public final class Mixer: @unchecked Sendable {
 
     @discardableResult private func send(_ c: Command) -> Bool { commands.push(c) }
 
+    public func setTempo(_ t: Double) { send(Command(op: .tempo, x: Float(t))) }
+    public func setSwing(_ s: Double) { send(Command(op: .swing, x: Float(s))) }
+
+    /// Applies waiting commands while no audio thread is running, so the ring cannot fill up in silence.
+    /// Only call this when the engine is stopped.
+    public func pump() {
+        while let c = commands.pop() { if c.op != .strike { apply(c, time: 0) } }
+        collect()
+        drain { _ in }
+    }
+
     /// Collects what happened since the last call and frees memory the audio thread has finished with.
     public func drain(_ body: (Event) -> Void) {
         while let n = notices.pop() {

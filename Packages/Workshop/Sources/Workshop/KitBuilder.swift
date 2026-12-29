@@ -74,10 +74,12 @@ public enum KitBuilder {
             let source = sources[Int(rng.unit() * Float(sources.count)) % sources.count]
             guard let options = bySource[source], !options.isEmpty else { continue }
             let (part, score) = options[Int(rng.unit() * Float(options.count)) % options.count]
-            guard rng.chance(score * score + 0.05), !used.contains(part.fileName) else { continue }
+            guard rng.chance(score * score + 0.05), !used.contains(part.fileName),
+                  !out.contains(where: { $0.features.isSameSound(as: part.features) }) else { continue }
             used.insert(part.fileName); out.append(part)
         }
-        for (part, _) in scored where out.count < count && !used.contains(part.fileName) {
+        for (part, _) in scored where out.count < count && !used.contains(part.fileName)
+            && !out.contains(where: { $0.features.isSameSound(as: part.features) }) {
             used.insert(part.fileName); out.append(part)
         }
         // Too few different sounds: reuse the best ones. The machinist gives each key its own note.

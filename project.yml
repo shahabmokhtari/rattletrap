@@ -1,0 +1,77 @@
+name: PercussiveMaintenance
+options:
+  bundleIdPrefix: com.percussivemaintenance
+  deploymentTarget: { macOS: "15.0" }
+  createIntermediateGroups: true
+configs: { Debug: debug, Release: release, Harness: debug }
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    ENABLE_HARDENED_RUNTIME: YES
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+  configs:
+    Harness:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: [DEBUG, HARNESS]
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+packages:
+  Workshop: { path: Packages/Workshop }
+targets:
+  PercussiveMaintenance:
+    type: application
+    platform: macOS
+    sources:
+      - App/Sources
+      - App/Resources/Assets.xcassets
+      - { path: App/Resources/Bed.shader, buildPhase: resources }
+    dependencies: [{ package: Workshop }]
+    settings:
+      base:
+        PRODUCT_NAME: Percussive Maintenance
+        PRODUCT_MODULE_NAME: PercussiveMaintenance
+        PRODUCT_BUNDLE_IDENTIFIER: com.percussivemaintenance.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: App/Info.plist
+        COMBINE_HIDPI_IMAGES: YES
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Percussive Maintenance
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.music
+        NSHumanReadableCopyright: Every sound belongs to whoever made it.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Work Order
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.percussivemaintenance.workorder]
+          - CFBundleTypeName: Application
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: None
+            LSItemContentTypes: [com.apple.application-bundle]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.percussivemaintenance.workorder
+            UTTypeDescription: Percussive Maintenance Work Order
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [workorder]
+  BenchTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [App/Tests]
+    dependencies: [{ target: PercussiveMaintenance }, { package: Workshop }]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.percussivemaintenance.tests
+schemes:
+  PercussiveMaintenance:
+    build: { targets: { PercussiveMaintenance: all, BenchTests: [test] } }
+    run: { config: Debug }
+    test: { config: Debug, targets: [BenchTests] }
+    archive: { config: Release }

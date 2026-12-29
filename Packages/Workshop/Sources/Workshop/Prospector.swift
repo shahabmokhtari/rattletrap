@@ -75,6 +75,10 @@ public struct Prospector: Sendable {
         "ChatKit": "Messages Effects", "AXMediaUtilities": "Sound Actions", "UIKitCore": "UIKit",
         "AudioPasscode": "Audio Passcode", "PowerChime": "Power Chime", "HeadGestures": "Head Gestures",
         "SecurityInterface": "Security", "Slideshows": "Slideshows",
+        "PhotosUICore": "Photos", "SiriMessagesUICommon": "Siri", "HomeKitDaemon": "Home", "PersonalAudio": "Personal Audio",
+        "SafetyMonitor": "Check In", "HeadphoneSettingsUI": "Headphones", "CallIntelligenceRuntime": "Call Screening",
+        "WorkoutAnnouncements": "Workouts", "FindMyDevice": "Find My", "ActionKit": "Shortcuts", "SSMenuAgent": "Screen Sharing",
+        "ScreensharingAgent": "Screen Sharing", "Sharing": "AirDrop", "HearingModeService_Private": "Hearing",
     ]
 
     /// Names the outermost bundle a file lives in.
@@ -101,6 +105,7 @@ public struct Prospector: Sendable {
             }
         }
         let folder = (path as NSString).deletingLastPathComponent
+        if path.hasPrefix("/System/") || path.hasPrefix("/Library/") { return Source(name: "macOS", path: folder, isApp: false) }
         return Source(name: (folder as NSString).lastPathComponent, path: folder, isApp: false)
     }
 }
