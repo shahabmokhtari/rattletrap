@@ -93,6 +93,9 @@ import Workshop
             let before = Set(parts.map(Self.identity))
             newcomers = Self.unique(found.filter { !before.contains(Self.identity($0)) })
         }
+        // Apps that were dropped in from somewhere else are still welcome, as long as they exist.
+        let seen = Set(found.map(\.path)), rest = parts.filter { !seen.contains($0.path) }
+        found += await Task.detached { rest.filter { FileManager.default.fileExists(atPath: $0.path) } }.value
         if !found.isEmpty || first { adopt(found) }
         passing = nil
         phase = .ready

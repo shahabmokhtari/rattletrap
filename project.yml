@@ -15,6 +15,8 @@ settings:
     DEAD_CODE_STRIPPING: YES
     ENABLE_USER_SCRIPT_SANDBOXING: YES
   configs:
+    Debug:
+      ENABLE_HARDENED_RUNTIME: NO   # ad-hoc signing and library validation do not mix in tests
     Harness:
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: [DEBUG, HARNESS]
       SWIFT_OPTIMIZATION_LEVEL: "-O"
@@ -69,6 +71,8 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.percussivemaintenance.tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Percussive Maintenance.app/Contents/MacOS/Percussive Maintenance
+        BUNDLE_LOADER: $(TEST_HOST)
 schemes:
   PercussiveMaintenance:
     build: { targets: { PercussiveMaintenance: all, BenchTests: [test] } }

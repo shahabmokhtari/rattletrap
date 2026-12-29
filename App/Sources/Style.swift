@@ -82,7 +82,8 @@ struct DragNumber: View {
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.ink.opacity(isOver || start != nil ? 0.09 : 0)) }
         .contentShape(Rectangle())
-        .onHover { isOver = $0; if $0 { NSCursor.resizeUpDown.push() } else { NSCursor.pop() } }
+        .onHover { isOver = $0 }
+        .pointerStyle(.frameResize(position: .top))
         .gesture(DragGesture(minimumDistance: 1).onChanged { g in
             let from = start ?? value
             start = from

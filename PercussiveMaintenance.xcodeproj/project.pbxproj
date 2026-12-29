@@ -296,7 +296,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.percussivemaintenance.tests;
 				SDKROOT = macosx;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PercussiveMaintenance.app/Contents/MacOS/PercussiveMaintenance";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Percussive Maintenance.app/Contents/MacOS/Percussive Maintenance";
 			};
 			name = Harness;
 		};
@@ -347,7 +347,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.percussivemaintenance.tests;
 				SDKROOT = macosx;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PercussiveMaintenance.app/Contents/MacOS/PercussiveMaintenance";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Percussive Maintenance.app/Contents/MacOS/Percussive Maintenance";
 			};
 			name = Debug;
 		};
@@ -390,7 +390,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -587,7 +587,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.percussivemaintenance.tests;
 				SDKROOT = macosx;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PercussiveMaintenance.app/Contents/MacOS/PercussiveMaintenance";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Percussive Maintenance.app/Contents/MacOS/Percussive Maintenance";
 			};
 			name = Release;
 		};

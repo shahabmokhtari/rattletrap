@@ -59,6 +59,8 @@ import Workshop
         stateStore = support?.appending(path: "bench.json")
         self.roots = roots
         undo.levelsOfUndo = 200
+        // Every change is its own step, however quickly the next one follows.
+        undo.groupsByEvent = false
         audio.onFailureChange = { [weak self] in
             guard let self else { return }
             if let f = self.audio.failure { self.say(.problem(f), for: nil) } else if self.notice?.isProblem == true { self.notice = nil }
@@ -70,7 +72,8 @@ import Workshop
     func open() async {
         let remembered = await library.restore()
         if remembered {
-            if let old = loadState(), old.kit.parts.contains(where: { $0 != nil }) {
+            let last = loadState()
+            if let old = last, old.kit.parts.contains(where: { $0 != nil }) {
                 await put(old, style: .settle)
             } else {
                 await firstKit()
@@ -78,18 +81,18 @@ import Workshop
             // Whatever was installed since last time joins in quietly.
             let roots = roots
             await library.look(roots: await Task.detached { roots() }.value)
-            replaceMissing()
+            if library.parts.isEmpty { noSounds(); return }
+            if let last { await replaceMissing(from: last.kit) }
         } else {
             let roots = roots
             await library.look(roots: await Task.detached { roots() }.value)
-            if library.parts.isEmpty {
-                say(.problem("No sounds were found on this Mac. Drop an app here to look inside it."), for: nil)
-                return
-            }
+            if library.parts.isEmpty { noSounds(); return }
             await firstKit()
         }
         library.hearEverythingQuietly()
     }
+
+    private func noSounds() { say(.problem("No sounds were found on this Mac. Drop an app here to look inside it."), for: nil) }
 
     private func firstKit() async {
         let kit = await buildKit(scope: nil, seed: .random(in: 0 ... .max), keeping: nil)
@@ -109,16 +112,18 @@ import Workshop
     }
 
     /// Parts whose app has been deleted make way for their nearest relatives.
-    private func replaceMissing() {
-        let gone = kit.parts.indices.filter { k in kit.parts[k].map { !FileManager.default.fileExists(atPath: $0.path) } ?? false }
-        guard !gone.isEmpty else { return }
+    private func replaceMissing(from last: Kit) async {
+        let gone = (0..<keyCount).filter { k in kit.parts[k] == nil && last.parts[k] != nil }
+        let here = scope.map { s in library.shelves.contains { $0.source == s } || FileManager.default.fileExists(atPath: s.path) } ?? true
+        guard !gone.isEmpty || !here else { return }
         let pool = library.pool(nil)
         var next = state, used = Set(kit.parts.compactMap { $0?.path })
+        if !here { next.scope = nil }
         for k in gone {
-            next.kit.parts[k] = KitBuilder.nearest(to: kit.parts[k]!.features, family: .of(key: k), in: pool, avoiding: used)
+            next.kit.parts[k] = KitBuilder.nearest(to: last.parts[k]!.features, family: .of(key: k), in: pool, avoiding: used)
             if let p = next.kit.parts[k] { used.insert(p.path) }
         }
-        Task { await put(next, style: .swap) }
+        await put(next, style: .swap)
     }
 
     // MARK: Playing
@@ -381,6 +386,8 @@ import Workshop
     }
 
     private func registerUndo(from old: State, named name: String) {
+        let isNew = !undo.isUndoing && !undo.isRedoing
+        if isNew { undo.beginUndoGrouping() }
         undo.registerUndo(withTarget: self) { b in
             let now = b.state
             b.registerUndo(from: now, named: name)
@@ -388,10 +395,11 @@ import Workshop
             b.apply(old, style: old.kit.parts == now.kit.parts ? .none : .swap)
         }
         undo.setActionName(name)
+        if isNew { undo.endUndoGrouping() }
         undoVersion += 1
     }
-    func performUndo() { guard undo.canUndo else { return }; undo.undo(); undoVersion += 1 }
-    func performRedo() { guard undo.canRedo else { return }; undo.redo(); undoVersion += 1 }
+    func performUndo() { guard undo.canUndo, undo.groupingLevel == 0 else { return }; undo.undo(); undoVersion += 1 }
+    func performRedo() { guard undo.canRedo, undo.groupingLevel == 0 else { return }; undo.redo(); undoVersion += 1 }
 
     private func apply(_ next: State, style: StageState.Arrival, then: (() -> Void)? = nil) {
         let old = commit(next)
@@ -424,7 +432,13 @@ import Workshop
             var landed: [Int] = []
             // A later change may have overtaken this one while the parts were being cut.
             for k in changed where state.kit.parts[k] == next.kit.parts[k] {
-                let m = next.kit.parts[k].flatMap { machined[Self.tag(k, $0)] }
+                var m = next.kit.parts[k].flatMap { machined[Self.tag(k, $0)] }
+                if m == nil, let p = next.kit.parts[k] {
+                    // The cache was trimmed while this change waited its turn.
+                    m = await Self.machine([(k, p)]).first?.1
+                    guard state.kit.parts[k] == p else { continue }
+                    machined[Self.tag(k, p)] = m
+                }
                 audio.mixer.load(m?.samples, key: k)
                 if let m { stage.setCam(m, key: k); landed.append(k) } else { stage.clear(key: k); state.kit.parts[k] = nil }
             }

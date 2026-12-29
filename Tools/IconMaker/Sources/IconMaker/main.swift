@@ -1,4 +1,4 @@
-// Draws the app icon with the app's own shader. The part on it is cut from Sosumi.
+// Draws the app icon with the app's own shader. The part on it is cut from Basso, the sound a Mac makes when something is wrong.
 // Usage: swift run IconMaker <Bed.shader> <AppIcon.appiconset>
 import AppKit
 import MetalKit
@@ -11,9 +11,10 @@ struct Instance {
     var rot: Float = 0; var lift: Float = 0; var wobble: Float = 0; var slice: Float = 0
     var grooves: SIMD4<Float> = .zero; var alpha: Float = 1; var zoom: Float = 1; var hover: Float = 0; var kept: Float = 0
 }
-let path = "/System/Library/Sounds/Sosumi.aiff"
+let sound = ProcessInfo.processInfo.environment["ICON_SOUND"] ?? "Basso", key = Int(ProcessInfo.processInfo.environment["ICON_KEY"] ?? "24")!, turn = Float(ProcessInfo.processInfo.environment["ICON_TURN"] ?? "0.42")!
+let path = "/System/Library/Sounds/\(sound).aiff"
 let part = Part(path: path, bytes: 0, source: Prospector.source(of: path), features: Analyzer.analyze(path: path)!)
-let cam = Machinist.machine(part, forKey: 24)!.cam
+let cam = Machinist.machine(part, forKey: key)!.cam
 
 let device = MTLCreateSystemDefaultDevice()!, lib = try device.makeLibrary(source: String(contentsOfFile: shader, encoding: .utf8), options: nil)
 func pipeline(_ v: String, _ f: String) throws -> MTLRenderPipelineState {
@@ -34,7 +35,7 @@ func plate(_ px: Int) throws -> CGImage {
     CamBaker.bake(cam).withUnsafeBytes { field.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, slice: 0, withBytes: $0.baseAddress!, bytesPerRow: n * 4, bytesPerImage: n * n * 4) }
     let red = SIMD4<Float>(pow(Float(0xD6) / 255, 2.2), pow(Float(0x3E) / 255, 2.2), pow(Float(0x24) / 255, 2.2), 1), side: Float = 206
     let items = [Instance(pos: SIMD2(side / 2, side / 2), radius: side * 0.405, kind: 0, color: .zero),
-                 Instance(pos: SIMD2(side / 2, side / 2), radius: side * 0.405, kind: 3, color: red, rot: 0.42, lift: 0.25, wobble: 0.12,
+                 Instance(pos: SIMD2(side / 2, side / 2), radius: side * 0.405, kind: 3, color: red, rot: turn, lift: 0.25, wobble: 0.12,
                           grooves: SIMD4(cam.grooves[0], cam.grooves[1], cam.grooves[2], 0), zoom: 0.99, kept: 1)]
     var u = Uniforms(size: SIMD2(side, side), scale: Float(px) / side, dark: 0, light: normalize(SIMD2(-0.55, -0.83)), contrast: 0)
     let p = MTLRenderPassDescriptor(); p.colorAttachments[0].texture = target; p.colorAttachments[0].loadAction = .clear; p.colorAttachments[0].storeAction = .store
