@@ -13,7 +13,7 @@ enum CamBaker {
         var pts: [SIMD2<Float>] = []
         pts.reserveCapacity(n + 1)
         for i in 0..<n {
-            let a = Float(i) / Float(n - 1) * 2 * .pi, r = core + reach * cam.radius[i]
+            let a = Float(i) / Float(n - 1) * 2 * .pi, r = (core + reach * cam.radius[i]) * cam.size
             pts.append(SIMD2(sin(a) * r, -cos(a) * r))
         }
         // The straight face from the end of the sound back up to its attack.
@@ -30,7 +30,7 @@ enum CamBaker {
                 }
                 var angle = atan2(p.x, -p.y); if angle < 0 { angle += 2 * .pi }
                 let f = angle / (2 * .pi) * Float(n - 1), k = min(n - 2, Int(f))
-                let edge = core + reach * (cam.radius[k] + (cam.radius[k + 1] - cam.radius[k]) * (f - Float(k)))
+                let edge = (core + reach * (cam.radius[k] + (cam.radius[k + 1] - cam.radius[k]) * (f - Float(k)))) * cam.size
                 out[y * side + x] = (length(p) < edge ? -1 : 1) * best.squareRoot()
             }
         }

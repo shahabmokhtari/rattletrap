@@ -10,3 +10,28 @@ Newest last.
 4. **Test harness inside the app** (test configuration only), because this machine grants the shell neither Screen
    Recording nor Accessibility and nobody is there to approve them.
 5. **Reading only.** The app never writes to another app or system folder; work orders store paths and measurements, no audio.
+6. **The shader ships as source** and compiles at launch. This Mac's Xcode has no Metal toolchain, and fetching one is a
+   large download nobody was here to approve. It costs a few milliseconds, and a failure is reported on the nameplate.
+7. **Keys follow position, not letters.** The four rows map by key code, and the lettering follows the keyboard layout,
+   so the instrument has the same shape on a French or German keyboard.
+8. **AppKit owns the windows and menus, SwiftUI draws inside them.** SwiftUI menus did not refresh while the app was
+   inactive, which left Undo and the catalogue switched off. Every menu item now works out its own state when used.
+9. **Recorded speech is kept out.** "Welcome to VoiceOver" on the snare is funny once. An app with nothing but speech is
+   still playable.
+10. **Messages take over the nameplate** instead of adding banners. One place speaks.
+11. **Hammering Return collapses** into one more set of sounds, not a queue.
+12. **The catalogue is a drawer that widens the window**, so the keys never move under the hands. Where there is no room
+    (full screen, small displays) the bench shrinks instead.
+13. **Dropped the brass collar for kept sounds.** Gold already means "tones". The clamp is black or white.
+14. **Found sounds are tried in the wells during the first search.** The wait became the introduction. It is skipped with
+    Reduce Motion.
+15. **Copies differ.** When one sound sits on several keys, each copy steps up in pitch and its disc is smaller, as a
+    real one would be. Four sounds from Mail then make an instrument, not four sounds repeated ten times.
+16. **A disc wherever a sound appears**: bench, catalogue, held sound, help. The round 3 review found that the idea stopped
+    at the edge of the bench, and it was right.
+17. **The machine explains itself one line at a time**, at the moment it matters, about 120 strikes long in all, then never
+    again. There is no tour.
+18. **One name and one length is one sound.** Apps ship the same recording in several formats; counting them twice would
+    make the headline number a lie.
+19. **Listening to all sounds runs on the efficiency cores**, once, for about a minute. Slower, but no fan and no heat.
+20. **Universal, macOS 15 and later.** Built for Intel too, though it could only be run natively on Apple silicon here.

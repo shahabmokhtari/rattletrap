@@ -19,7 +19,7 @@ struct Catalogue: View {
         for p in bench.library.shelves.lazy.flatMap(\.parts) {
             let name = p.name.lowercased(), app = name + " " + p.source.name.lowercased()
             if words.allSatisfy({ name.contains($0) }) { ranked[0].append(p) } else if words.allSatisfy({ app.contains($0) }) { ranked[1].append(p) } else if let r = verdicts[p.path]?.resembles, !r.isEmpty {
-                let all = app + " " + r.joined(separator: " ")
+                let all = app + " " + r.map(Plain.searchable).joined(separator: " ")
                 if words.allSatisfy({ all.contains($0) }) { ranked[2].append(p) }
             }
         }
@@ -30,7 +30,7 @@ struct Catalogue: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.inkSoft)
-                TextField("Name, app or what it sounds like", text: $query).textFieldStyle(.plain).focused($isSearching)
+                TextField("", text: $query, prompt: Text("Name, app or what it sounds like").foregroundStyle(Color.inkSoft)).accessibilityLabel("Search sounds").textFieldStyle(.plain).focused($isSearching)
                     .onKeyPress(.downArrow) { moveToList() }
                     .onSubmit { _ = moveToList() }
                     .onExitCommand { if query.isEmpty { close() } else { query = "" } }
@@ -106,21 +106,23 @@ struct Catalogue: View {
         let words = query.lowercased().split(separator: " ")
         guard !words.isEmpty, let r = bench.library.verdicts[p.path]?.resembles else { return nil }
         let app = "\(p.name) \(p.source.name)".lowercased()
-        guard !words.allSatisfy({ app.contains($0) }), let hit = r.first(where: { l in words.contains { l.contains($0) } }) else { return nil }
+        guard !words.allSatisfy({ app.contains($0) }), let hit = r.first(where: { l in words.contains { Plain.searchable(l).contains($0) } }) else { return nil }
         return "Sounds like \(Plain.words(hit))"
     }
 
     private func row(_ p: Part, showsSource: Bool) -> some View {
-        HStack(spacing: 8) {
-            if showsSource { SourceIcon(source: p.source, size: 18) }
+        let isPicked = selection == p.path, soft = isPicked ? Color.bed.opacity(0.85) : .inkSoft
+        return HStack(spacing: 8) {
+            SoundDisc(part: p, size: 26, turns: isPicked ? 1 : 0)
             VStack(alignment: .leading, spacing: 1) {
-                Text(p.name).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
-                if let why = reason(p) { Text(why).font(.system(size: 11)).foregroundStyle(Color.inkSoft).lineLimit(1) }
+                Text(p.name).foregroundStyle(isPicked ? Color.bed : .ink).lineLimit(1).truncationMode(.middle)
+                if showsSource { Text(reason(p) ?? "From \(p.source.name)").font(.system(size: 11)).foregroundStyle(soft).lineLimit(1) }
             }
             Spacer(minLength: 6)
             Text(p.features.duration < 0.995 ? "\(Int(p.features.duration * 1000)) ms" : String(format: "%.1f s", p.features.duration))
-                .font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.inkSoft)
+                .font(.system(size: 11)).monospacedDigit().foregroundStyle(soft)
         }
+        .listRowBackground(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isPicked ? Color.ink : .clear).padding(.horizontal, 10))
         .draggable(URL(fileURLWithPath: p.path))
         .contextMenu {
             Button("Use Only \(p.source.name)") { bench.use(only: p.source) }

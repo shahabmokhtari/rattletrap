@@ -57,7 +57,7 @@ struct BenchView: View {
             let room = w.screen?.visibleFrame ?? f
             f.size.width = narrow + Self.width
             didWiden = !w.styleMask.contains(.fullScreen) && f.width <= room.width
-            w.contentMinSize.width = 820 + Self.width
+            w.contentMinSize.width = min(820 + Self.width, room.width)
             guard didWiden else { benchWidth = nil; withAnimation(calm ? nil : .spring(duration: 0.38, bounce: 0.08)) { isShown = true }; return }
             f.origin.x = max(room.minX, min(f.minX, room.maxX - f.width))
             isShown = true
@@ -122,7 +122,7 @@ struct Nameplate: View {
         let lib = bench.library
         if let dragged { return Words(title: dragged, line: "Let go to put it on the bench.") }
         if let name = bench.isStripping { return Words(title: name, line: "Opening it up to look for sounds.") }
-        if lib.phase == .looking { return Words(title: lib.passing?.name ?? "Looking for sounds", line: lib.passing.map { "Looking inside \($0.source.name)" } ?? "Every app on this Mac is about to be asked for its noises.", icon: lib.passing?.source) }
+        if lib.phase == .looking { return Words(title: lib.passing?.name ?? "Looking for sounds", line: lib.passing.map { "Found in \($0.source.name). Nothing leaves this Mac." } ?? "Going through the apps on this Mac. Nothing leaves it.", icon: lib.passing?.source) }
         if let n = bench.notice { return Words(title: n.title, line: n.line, isProblem: n.isProblem) }
         if let held = bench.held { return Words(title: held.name, line: "Press the key it should live on, or Escape to put it back.", icon: held.source) }
         if let k = bench.shown, let p = bench.kit.parts[k] {
@@ -158,7 +158,9 @@ struct Nameplate: View {
     var body: some View {
         let w = words
         HStack(alignment: .top, spacing: 14) {
-            if let icon = w.icon {
+            if let held = bench.held, bench.notice == nil {
+                SoundDisc(part: held, size: 58 * z, turns: 1).id(held.path)
+            } else if let icon = w.icon {
                 // Mac icons carry their own margin; let the drawing, not the box, meet the left edge.
                 SourceIcon(source: icon, size: 62 * z).padding(.leading, -6 * z).padding(.top, -4 * z)
             }
@@ -177,7 +179,7 @@ struct Nameplate: View {
                         HStack(spacing: 14) {
                             Button { bench.swap(k) } label: { HStack(spacing: 5) { Text("Swap").underline(true, color: .inkSoft.opacity(0.5)); Legend(text: "⇧ \(letters[k])") } }
                                 .help("Swap this sound for another like it")
-                            Button { bench.toggleKept(k) } label: { HStack(spacing: 5) { Text(bench.kit.kept.contains(k) ? "Kept" : "Keep").underline(true, color: .inkSoft.opacity(0.5)); Legend(text: "⌥ \(letters[k])") } }
+                            Button { bench.toggleKept(k) } label: { HStack(spacing: 5) { Text(bench.kit.kept.contains(k) ? "Release" : "Keep").underline(true, color: .inkSoft.opacity(0.5)); Legend(text: "⌥ \(letters[k])") } }
                                 .help(bench.kit.kept.contains(k) ? "Let this sound go with the others again" : "Keep this sound when you ask for new ones")
                         }
                         .buttonStyle(LineButtonStyle()).fixedSize().padding(.leading, 10)
@@ -202,7 +204,7 @@ private struct Whereabouts: View {
             } else if bench.isReady {
                 Button { bench.isCatalogueOpen.toggle() } label: {
                     HStack(spacing: 8) {
-                        Text(bench.scope.map { "Only \($0.name)" } ?? "\(bench.library.count.formatted()) sounds")
+                        Text(bench.scope.map { "Only \($0.name)" } ?? "Catalogue")
                         Image(systemName: "sidebar.trailing").font(.system(size: 14 * z, weight: .medium))
                     }
                 }
@@ -215,10 +217,13 @@ private struct Whereabouts: View {
                     Button { bench.use(only: nil) } label: { Text("Use everything again").underline(true, color: .inkSoft.opacity(0.5)) }.buttonStyle(LineButtonStyle())
                 } else if let line = newcomerLine {
                     Button { bench.tryNewcomers() } label: { Text(line).underline(true, color: .inkSoft.opacity(0.5)) }.buttonStyle(LineButtonStyle()).help("Put the new sounds on the keys that suit them")
+                } else if let hint = bench.hint {
+                    Text(hint).font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft).id(hint).transition(.opacity)
                 }
             }
         }
         .fixedSize()
+        .animation(Comfort.isCalm ? nil : .easeOut(duration: 0.35), value: bench.hint)
     }
     private var newcomerLine: String? {
         let n = bench.library.newcomers
@@ -256,6 +261,15 @@ private struct ControlRow: View {
     var compact: Bool
     var tight = false
     @Environment(\.enlarge) private var z
+    private func recordLabel(_ word: String) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: bench.isRecording ? "record.circle.fill" : "record.circle").font(.system(size: 15 * z, weight: .medium))
+            Text(word)
+            if !compact { Legend(text: "⌘R", inverted: bench.isRecording) }
+        }
+        .fixedSize()
+    }
+
     var body: some View {
         HStack(spacing: tight ? 0 : 4) {
             Button { bench.toggleRunning() } label: {
@@ -267,20 +281,23 @@ private struct ControlRow: View {
             Button { bench.newGroove() } label: { HStack(spacing: 9) { Text("New groove"); if !compact { Legend(text: "⇧ return") } } }
                 .buttonStyle(PlateButtonStyle()).help("Keep the sounds, change what they play")
             Button { bench.toggleRecording() } label: {
-                HStack(spacing: 9) {
-                    if !tight { Image(systemName: bench.isRecording ? "record.circle.fill" : "record.circle").font(.system(size: 15 * z, weight: .medium)) }
-                    Text(bench.isRecording ? "Recording" : "Record")
-                    if !compact { Legend(text: "⌘R") }
-                }
+                // Always as wide as the longer word, so nothing beside it moves.
+                recordLabel("Recording").hidden().overlay(alignment: .leading) { recordLabel(bench.isRecording ? "Recording" : "Record") }
             }
-            .buttonStyle(PlateButtonStyle(tint: bench.isRecording ? .record : .ink))
+            .buttonStyle(PlateButtonStyle(filled: bench.isRecording, tint: bench.isRecording ? .record : .ink))
             .help("Write what you play into the rail below").accessibilityAddTraits(bench.isRecording ? .isSelected : [])
             PlateMenu(help: "Save, share or export") {
                 Button("Save Work Order…") { Panels.save(bench) }
                 Button("Share Work Order…") { Panels.share(bench) }
                 Divider()
                 Button("Export Audio…") { Panels.export(bench) }.disabled(bench.groove.isEmpty)
-            } label: { Image(systemName: "square.and.arrow.up").font(.system(size: 15 * z, weight: .medium)).padding(.horizontal, 10 * z).frame(height: 36 * z) }
+            } label: { 
+                HStack(spacing: 7) {
+                    Image(systemName: "square.and.arrow.up").font(.system(size: 15 * z, weight: .medium))
+                    if !compact { Text("Share").font(.stamped(16 * z)) }
+                }
+                .padding(.horizontal, 10 * z).frame(height: 36 * z)
+            }
             Spacer(minLength: 4)
             PlateMenu(help: "Choose a kind of groove", spoken: "Groove: \(bench.groove.name)") {
                 ForEach(Groove.styleNames, id: \.self) { n in Button(n) { bench.newGroove(style: n) } }

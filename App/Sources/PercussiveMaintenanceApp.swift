@@ -79,11 +79,11 @@ extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemain
     }
 
     private func showNotes() {
-        if notes == nil {
-            let w = Self.plate(ServiceNotes(), title: "Service Notes", id: "notes", style: [])
+        if notes?.isVisible != true {
+            let w = Self.plate(ServiceNotes(example: bench.example), title: "Service Notes", id: "notes", style: [])
             w.isMovableByWindowBackground = true
-            w.setContentSize(NSHostingView(rootView: ServiceNotes()).fittingSize)
-            w.center()
+            w.setContentSize(NSHostingView(rootView: ServiceNotes(example: bench.example)).fittingSize)
+            if let old = notes { w.setFrameOrigin(old.frame.origin) } else { w.center() }
             notes = w
         }
         notes?.makeKeyAndOrderFront(nil)
@@ -102,27 +102,41 @@ extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemain
 
 /// Everything the keyboard does, on one sheet.
 struct ServiceNotes: View {
-    private let keys: [(String, String)] = [
-        ("Any letter or number", "Hit that sound"),
-        ("Space", "Start or stop the machine"),
-        ("Return", "New sounds, except the ones you keep"),
-        ("Shift Return", "New groove, same sounds"),
-        ("Shift and a key", "Swap that sound for another like it"),
-        ("Option and a key", "Keep that sound, or release it"),
-        ("Up, Down", "Tempo. With Shift, by ten"),
-        ("Left, Right", "Swing"),
-        ("Tab", "Go to the rail and type pegs into it"),
-        ("Escape", "Silence"),
+    /// One of this Mac's own sounds, to show what a disc means.
+    var example: Bench.Example?
+
+    private let keys: [([String], String)] = [
+        (["Q", "W", "E"], "Hit the sound on that key"),
+        (["space"], "Start or stop the machine"),
+        (["return"], "New sounds, except the ones you keep"),
+        (["⇧", "return"], "New groove, same sounds"),
+        (["⇧", "Q"], "Swap the sound on Q for another like it"),
+        (["⌥", "Q"], "Keep the sound on Q, or release it"),
+        (["⌘", "R"], "Record what you play into the groove"),
+        (["↑", "↓"], "Tempo, by ten with Shift"),
+        (["←", "→"], "Swing"),
+        (["tab"], "Go to the holes below the keys and type into them"),
+        (["esc"], "Silence"),
     ]
+
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Service notes").font(.stamped(30))
-                Text("Every disc is a sound that was already on this Mac, inside an app or the system. Its outline is the sound: one turn from the top is one play, and the edge is how loud it is.")
-                    .font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 26) {
+                if let example { Specimen(example: example) }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Service notes").font(.stamped(30))
+                    Text("Every disc is a sound that was already on this Mac, inside an app or the system. Its outline is the sound: one turn is one play, and the further out the edge, the louder it is.")
+                        .font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                }
             }
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 20, verticalSpacing: 9) {
-                ForEach(keys, id: \.0) { k in GridRow { Text(k.0).font(.stamped(15)); Text(k.1).font(.system(size: 14)).foregroundStyle(Color.inkSoft) } }
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 7) {
+                ForEach(keys, id: \.1) { k in
+                    GridRow {
+                        HStack(spacing: 4) { ForEach(k.0, id: \.self) { Keycap(text: $0) } }.gridColumnAlignment(.trailing)
+                        Text(k.1).font(.system(size: 14))
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Drop an app on the bench to play nothing but that app.")
@@ -132,7 +146,32 @@ struct ServiceNotes: View {
             .font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Color.ink)
-        .padding(.horizontal, 32).padding(.top, 16).padding(.bottom, 32).frame(width: 540, alignment: .leading)
+        .padding(.horizontal, 32).padding(.top, 20).padding(.bottom, 32).frame(width: 580, alignment: .leading)
         .background(Color.bed.ignoresSafeArea())
+    }
+
+    private struct Keycap: View {
+        var text: String
+        var body: some View {
+            Text(text).font(.stamped(13)).padding(.horizontal, 7).frame(minWidth: 26, minHeight: 24)
+                .overlay { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.ink.opacity(0.55), lineWidth: 1) }
+        }
+    }
+
+    /// A disc with its beginning marked.
+    private struct Specimen: View {
+        var example: Bench.Example
+        var body: some View {
+            VStack(spacing: 5) {
+                VStack(spacing: 2) {
+                    Text("Starts here").font(.system(size: 11)).foregroundStyle(Color.inkSoft)
+                    Rectangle().fill(Color.ink).frame(width: 1, height: 7)
+                }
+                Disc(cam: example.cam, family: example.family).frame(width: 108, height: 108)
+                Text(example.name).font(.system(size: 11)).foregroundStyle(Color.inkSoft).lineLimit(1).truncationMode(.middle)
+            }
+            .frame(width: 124)
+            .accessibilityElement(children: .ignore).accessibilityLabel("The disc of \(example.name), a sound from this Mac")
+        }
     }
 }

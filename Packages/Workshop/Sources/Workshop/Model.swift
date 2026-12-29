@@ -72,6 +72,9 @@ public struct Features: Codable, Sendable, Equatable {
     }
 
     /// How well this sound would serve in a family, 0...1.
+    /// The row this sound would suit best.
+    public var bestFamily: Family { Family.allCases.max { fitness(for: $0) < fitness(for: $1) } ?? .tones }
+
     public func fitness(for family: Family) -> Float {
         func ramp(_ x: Float, _ a: Float, _ b: Float) -> Float { min(1, max(0, (x - a) / (b - a))) }
         let short = 1 - ramp(Float(hit), 0.35, 1.2)

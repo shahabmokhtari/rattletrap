@@ -200,7 +200,8 @@ import Workshop
             .sorted { $0.parts.count != $1.parts.count ? $0.parts.count > $1.parts.count : $0.source.name < $1.source.name }
     }
 
-    private nonisolated static func identity(_ p: Part) -> String { "\(p.fileName)|\(p.bytes)" }
+    /// Apps ship the same recording in several formats, and share theirs with each other. One name and one length is one sound.
+    private nonisolated static func identity(_ p: Part) -> String { "\(p.name)|\(Int((p.features.duration * 20).rounded()))" }
     private nonisolated static func unique(_ parts: [Part]) -> [Part] {
         var seen = Set<String>()
         return parts.filter { seen.insert(identity($0)).inserted }

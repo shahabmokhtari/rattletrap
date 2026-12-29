@@ -8,9 +8,14 @@ public struct Cam: Sendable, Equatable {
     public var radius: [Float]
     /// Low, mid and high energy, 0...1 each, cut as grooves into the face.
     public var grooves: [Float]
+    /// Diameter compared with a full disc. A higher copy of the same sound is a smaller disc.
+    public var size: Float = 1
 
     public init(radius: [Float], grooves: [Float]) { self.radius = radius; self.grooves = grooves }
     public static let blank = Cam(radius: .init(repeating: 0, count: steps), grooves: [0, 0, 0])
+
+    /// How far the outline is from a plain circle.
+    public var character: Float { zip(radius, radius.dropFirst()).reduce(0) { $0 + abs($1.0 - $1.1) } }
 
     static func cut(from x: [Float]) -> Cam {
         guard x.count > 8 else { return .blank }
@@ -70,7 +75,8 @@ public enum Machinist {
         }
     }
 
-    public static func machine(_ part: Part, forKey key: Int) -> Machined? {
+    /// `copy` counts the keys to the left that hold the same sound. Copies step up in pitch, so none of them is a mere repeat.
+    public static func machine(_ part: Part, forKey key: Int, copy: Int = 0) -> Machined? {
         let f = part.features
         guard let (raw, rawRate) = AudioIO.mono(part.path, seconds: min(8, f.onset + f.hit + 0.6)) else { return nil }
         let family = Family.of(key: key)
@@ -94,6 +100,7 @@ public enum Machinist {
         } else if family == .ticks, f.brightness < 4200 {
             ratio = min(2.6, Double(5200 / max(f.brightness, 600)))
         }
+        if copy > 0, family == .ticks || family == .snaps { ratio *= pow(2, Double(copy) / 6) }
         x = AudioIO.resample(x, ratio: ratio * rawRate / rate)
 
         switch family {
@@ -105,7 +112,9 @@ public enum Machinist {
         }
         level(&x, for: family)
         guard x.contains(where: { abs($0) > 1e-4 }), x.allSatisfy(\.isFinite) else { return nil }
-        return Machined(samples: x, cam: Cam.cut(from: x), ratio: ratio)
+        var cam = Cam.cut(from: x)
+        cam.size = max(0.6, pow(0.91, Float(copy)))
+        return Machined(samples: x, cam: cam, ratio: ratio)
     }
 
     /// The whole sound as its app would play it, for listening in the catalogue.

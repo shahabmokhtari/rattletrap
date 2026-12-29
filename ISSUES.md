@@ -36,3 +36,60 @@ Everything found while testing, and what became of it. "Seen" means the fix was 
 | 23 | Holding down on Return queued a rebuild per press | Requests collapse into the latest | Test, seen |
 | 24 | Memory passed 500 MB in a long session | Smaller cache; settles at about 145 MB | Measured |
 | 25 | What the classifier heard was lost when quitting early | Saved as it goes | Seen |
+
+### Round 1 reviews (a designer and a first-time user, both seeing only screenshots)
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 26 | The playhead only greyed the holes it passed | A bar crosses all five lanes and steps like an escapement; pegs flash as they fire | Seen |
+| 27 | A short sound turned too briefly to show which key was struck | The well's rim lights, and its letter stays inverted while the nameplate talks about it | Seen |
+| 28 | Holding a sound gave no sign of where it could go | Every well lights as a target and the parts dim | Seen |
+| 29 | Opening the catalogue shrank and moved the keys | The window grows by the width of the drawer; the keys stay put | Seen, frame by frame |
+| 30 | The brass collar on kept parts vanished on brass parts and read as "selected" | A black or white clamp with three lugs | Seen |
+| 31 | Keep and swap could not be discovered | They appear beside whatever you just hit, with their shortcuts | Seen |
+| 32 | Groove name, tempo and swing looked like readouts | Captions and arrows; the groove is a menu of styles | Seen |
+| 33 | Nothing on screen offered saving, sharing or exporting | A share menu beside Record | Seen |
+| 34 | "sounds like: keyboard musical" | "sounds like a keyboard"; search results say why they matched | Seen |
+| 35 | Comma, full stop and semicolon were specks | Larger, centred on the letters | Seen |
+| 36 | "parts" in some places, "sounds" in others | "Sounds" everywhere a person reads | Seen |
+
+## Round 2
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 37 | Some recordings carry a constant offset, which reached the bass | Removed before machining | Test |
+| 38 | **The Release build failed on Intel**: Swift's `Float16` does not exist there | Converted with Accelerate; the app is universal | Built |
+| 39 | Buttons were cut short ("New sou…") at the smallest size and in very large windows | The row picks the widest version that fits | Seen |
+| 40 | The bench slid out of view on the left while the drawer moved | It is pinned to the leading edge | Seen, frame by frame |
+| 41 | VoiceOver met the groove menu three times, and tempo and swing without a role | One menu that says its value; two real sliders | Accessibility tree read |
+| 42 | "Siri" and others were listed twice in the catalogue | Parts of macOS with one name are one place | Seen |
+| 43 | "5 sounds were hiding in 1 places. Forty of them…" on a Mac with few sounds | Counts and wording follow the facts | Seen |
+| 44 | Listening to every sound after first launch used 185% CPU | One lane on the efficiency cores: 91% for about 75 seconds, once | Measured |
+| 45 | First launch showed an empty bench for three seconds | Sounds are tried in the wells as they are found | Seen, frame by frame |
+
+## Round 3
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 46 | AppKit warned about a re-entrant table change when moving from search to results | Selection happens one turn later | Warning gone |
+| 47 | Escape in the catalogue silenced the machine instead of closing the drawer | Puts the sound back, then closes | Seen |
+| 48 | After dropping Mail the headline still counted the whole Mac | "4 sounds from Mail, spread over forty keys" | Seen |
+| 49 | With the cursor on the rail, playing while recording wrote at the cursor | Recording always records | Seen |
+
+### Round 3 reviews (a new designer and a new first-time user)
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 50 | Searching "bell" found a "belly laugh" | Labels are matched as a person would say them | Seen |
+| 51 | The same recording was listed twice, once per file format | One name and one length is one sound (2,053 became 2,039) | Seen |
+| 52 | The best ideas were only explained in Help: what the outline means, dropping an app, that everything is kept | One line at a time on the bench, then never again | Seen |
+| 53 | "Looking inside Microsoft Word" was alarming from a new app | "Found in Microsoft Word. Nothing leaves this Mac." | Seen |
+| 54 | The catalogue and Help looked like any app | A disc on every row, turning as it plays; the held sound shows its disc; Help is built around a disc from this Mac | Seen |
+| 55 | In a kit from four sounds, neighbours were identical | Copies step up in pitch and down in size | Test, seen |
+| 56 | Dropping a vanished sound renumbered its copies mid-change and left keys silent (found by the test for 55) | Vanished sounds are settled first, then the rest | Test |
+| 57 | The nameplate named a sound before it was heard, and forgot what you had just played | Named when heard; your own strike stays for six seconds; Swap and Keep return on Stop | Seen |
+| 58 | Recording was a faint word, and its width pushed Share aside | A filled red plate of fixed width, and "What you play goes into the groove" | Seen |
+| 59 | The 32 steps had no landmark | The second bar stands apart | Seen |
+| 60 | Secondary text in the catalogue was 4.26:1, and its selection 1.11:1 | Darker ink; the selection is a solid plate | Seen |
+| 61 | "2,053 sounds" was also the name of the catalogue button | "Catalogue" | Seen |
+| 62 | "Kept" looked like a link but was a state | "Release" says what it does | Seen |

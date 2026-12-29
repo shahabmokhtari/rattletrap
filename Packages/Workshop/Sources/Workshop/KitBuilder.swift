@@ -6,6 +6,12 @@ public struct Kit: Codable, Sendable, Equatable {
     public var kept: Set<Int> = []
     public init(parts: [Part?] = .init(repeating: nil, count: keyCount)) { self.parts = parts }
     public var isEmpty: Bool { parts.allSatisfy { $0 == nil } }
+
+    /// How many keys to the left in the same family hold the same sound.
+    public func copy(_ key: Int) -> Int {
+        guard let p = parts[key] else { return 0 }
+        return (Family.of(key: key).keyRange.lowerBound..<key).reduce(0) { $0 + (parts[$1]?.path == p.path ? 1 : 0) }
+    }
 }
 
 public enum KitBuilder {

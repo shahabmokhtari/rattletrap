@@ -9,8 +9,8 @@ extension Color {
         return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(dark) : c(light) })
     }
     static let ink = pair(0x1E2A26, 0xE6ECE8)
-    /// Secondary lettering. 5.0:1 on the light bed, 7:1 on the dark one.
-    static let inkSoft = pair(0x3B4A44, 0xAEBBB5)
+    /// Secondary lettering. Above 4.5:1 on the bed and in the drawer, light and dark.
+    static let inkSoft = pair(0x2F3D37, 0xAEBBB5)
     static let bed = pair(0xB0C0B7, 0x23332E)
     static let drawer = pair(0xA3B4AB, 0x1C2A26)
     static let record = pair(0xA8260F, 0xFF7A5C)

@@ -41,7 +41,7 @@ public struct BenchLayout: Equatable, Sendable {
         railTop = bedTop + pitch * 4.32
         railLeft = left + max(pitch * 0.78, 52)
         groupGap = pitch * 0.06
-        stepWidth = (left + pitch * Self.columns - railLeft - 7 * groupGap) / CGFloat(Groove.steps)
+        stepWidth = (left + pitch * Self.columns - railLeft - 9 * groupGap) / CGFloat(Groove.steps)
     }
 
     public func well(_ key: Int) -> CGPoint {
@@ -50,7 +50,7 @@ public struct BenchLayout: Equatable, Sendable {
     }
 
     public func hole(_ lane: Int, _ step: Int) -> CGPoint {
-        CGPoint(x: railLeft + (CGFloat(step) + 0.5) * stepWidth + CGFloat(step / 4) * groupGap,
+        CGPoint(x: railLeft + (CGFloat(step) + 0.5) * stepWidth + CGFloat(step / 4 + step / 16 * 2) * groupGap,   // the second bar stands a little apart
                 y: railTop + (CGFloat(lane) + 0.5) * laneHeight)
     }
 

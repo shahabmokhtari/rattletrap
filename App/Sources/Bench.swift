@@ -43,6 +43,19 @@ import Workshop
     /// Whether the user chose what the nameplate shows, or the machine did by playing it.
     private(set) var isShownByHand = false
     @ObservationIgnored private var isTrying = false
+    /// How much this person has played, ever. The machine explains itself one line at a time, then stops.
+    private(set) var practice = UserDefaults.standard.integer(forKey: "practice") {
+        didSet { if practice <= 121 { UserDefaults.standard.set(practice, forKey: "practice") } }
+    }
+    var hint: String? {
+        if isRecording { return "What you play goes into the groove" }
+        return switch practice {
+        case 1...12: "The outline is how loud it is. One turn, one play."
+        case 13...70: scope == nil ? "Drop an app here to hear only its sounds" : nil
+        case 71...120: "Everything stays the way you leave it"
+        default: nil
+        }
+    }
 
     var kit: Kit { state.kit }
     var groove: Groove { state.groove }
@@ -107,7 +120,7 @@ import Workshop
     /// While the Mac is being searched, each sound that turns up is tried in a well it would suit.
     private func tryOut(_ part: Part) {
         guard !isTrying, !Comfort.isCalm else { return }
-        let family = Family.allCases.max { part.features.fitness(for: $0) < part.features.fitness(for: $1) } ?? .tones
+        let family = part.features.bestFamily
         let empty = (0..<keyCount).filter { !stage.parts[$0].hasCam }
         let key = empty.filter { family.keyRange.contains($0) }.randomElement() ?? empty.randomElement() ?? family.keyRange.randomElement()!
         isTrying = true
@@ -164,6 +177,7 @@ import Workshop
         shown = key; isShownByHand = true
         if notice?.isProblem == false { say(nil, for: nil) }
         if !hasPlayed { hasPlayed = true }
+        practice += 1
         keepTime()
     }
 
@@ -174,14 +188,14 @@ import Workshop
         audio.wake()
         guard audio.failure == nil else { return }
         audio.mixer.start()
-        isRunning = true; hasRun = true
+        isRunning = true; hasRun = true; practice += 6
         keepTime()
     }
 
     func stop() {
         guard isRunning else { return }
         audio.mixer.stop()
-        isRunning = false
+        isRunning = false; isShownByHand = true
         if isRecording { toggleRecording() }
         stage.playhead = -1
         stage.invalidate()
@@ -311,8 +325,8 @@ import Workshop
     func use(only source: Source?) {
         guard source != scope else { return }
         held = nil
+        practice = max(practice, 71)   // no need to be told about dropping apps
         Task {
-            
             let kit = await buildKit(scope: source, seed: .random(in: 0 ... .max), keeping: self.kit)
             guard !kit.isEmpty else { return }
             var next = state; next.kit = kit; next.scope = source
@@ -470,25 +484,30 @@ import Workshop
 
     /// Machines the parts that are new, loads them and moves the stage.
     private func fit(_ next: State, over old: State, style: StageState.Arrival) async {
-        let changed = (0..<keyCount).filter { next.kit.parts[$0] != old.kit.parts[$0] }
+        let changed = (0..<keyCount).filter { Self.tag($0, next.kit) != Self.tag($0, old.kit) }
         if !changed.isEmpty {
-            let jobs = changed.compactMap { k in next.kit.parts[k].map { (k, $0) } }.filter { machined[Self.tag($0.0, $0.1)] == nil }
-            let made = await Self.machine(jobs)
+            let made = await Self.machine(changed.filter { machined[Self.tag($0, next.kit)] == nil }, of: next.kit)
             for (tag, m) in made { machined[tag] = m }
-            var landed: [Int] = []
+            var landed: [Int] = [], dead: [Int] = []
             // A later change may have overtaken this one while the parts were being cut.
-            for k in changed where state.kit.parts[k] == next.kit.parts[k] {
-                var m = next.kit.parts[k].flatMap { machined[Self.tag(k, $0)] }
-                if m == nil, let p = next.kit.parts[k] {
+            for k in changed where Self.tag(k, state.kit) == Self.tag(k, next.kit) {
+                let tag = Self.tag(k, next.kit)
+                var m = machined[tag]
+                if m == nil, next.kit.parts[k] != nil {
                     // The cache was trimmed while this change waited its turn.
-                    m = await Self.machine([(k, p)]).first?.1
-                    guard state.kit.parts[k] == p else { continue }
-                    machined[Self.tag(k, p)] = m
+                    m = await Self.machine([k], of: next.kit).first?.1
+                    guard Self.tag(k, state.kit) == tag else { continue }
+                    machined[tag] = m
                 }
                 audio.mixer.load(m?.samples, key: k)
-                if let m { stage.setCam(m, key: k); landed.append(k) } else { stage.clear(key: k); state.kit.parts[k] = nil }
+                if let m { stage.setCam(m, key: k); landed.append(k) } else { stage.clear(key: k); if next.kit.parts[k] != nil { dead.append(k) } }
             }
             stage.arrive(landed, style: style)
+            if !dead.isEmpty {
+                // Files that have gone leave their keys, which renumbers any copies to their right.
+                for k in dead where state.kit.parts[k] == next.kit.parts[k] { state.kit.parts[k] = nil }
+                await fit(state, over: next, style: .none)
+            }
             if style == .firstDrop { ring(landed) }
             trimCache()
         }
@@ -519,18 +538,27 @@ import Workshop
         if g.swing != old.swing { audio.mixer.setSwing(g.swing) }
     }
 
-    func sound(_ key: Int) -> Machined? { kit.parts[key].flatMap { machined[Self.tag(key, $0)] } }
+    struct Example { var cam: Cam; var family: Family; var name: String }
+    /// The sound on the nameplate, or the liveliest one on the bench.
+    var example: Example? {
+        let key = shown ?? (0..<keyCount).max { stage.cams[$0].character < stage.cams[$1].character } ?? 0
+        guard let p = kit.parts[key] else { return nil }
+        var cam = stage.cams[key]; cam.size = 1
+        return Example(cam: cam, family: .of(key: key), name: p.name)
+    }
 
-    private nonisolated static func tag(_ key: Int, _ p: Part) -> String { "\(key)|\(p.path)" }
-    private nonisolated static func machine(_ jobs: [(Int, Part)]) async -> [(String, Machined)] {
+    func sound(_ key: Int) -> Machined? { machined[Self.tag(key, kit)] }
+
+    private nonisolated static func tag(_ key: Int, _ kit: Kit) -> String { kit.parts[key].map { "\(key)|\(kit.copy(key))|\($0.path)" } ?? "" }
+    private nonisolated static func machine(_ keys: [Int], of kit: Kit) async -> [(String, Machined)] {
         await withTaskGroup(of: (String, Machined)?.self) { group in
-            for (k, p) in jobs { group.addTask { Machinist.machine(p, forKey: k).map { (tag(k, p), $0) } } }
+            for k in keys { guard let p = kit.parts[k] else { continue }; group.addTask { Machinist.machine(p, forKey: k, copy: kit.copy(k)).map { (tag(k, kit), $0) } } }
             return await group.reduce(into: []) { if let r = $1 { $0.append(r) } }
         }
     }
     private func trimCache() {
         guard machined.count > 200 else { return }
-        let live = Set((0..<keyCount).compactMap { k in kit.parts[k].map { Self.tag(k, $0) } })
+        let live = Set((0..<keyCount).map { Self.tag($0, kit) })
         machined = machined.filter { live.contains($0.key) }
     }
 
@@ -558,7 +586,13 @@ import Workshop
                 lastSound = max(lastSound, e.time + (sound(e.key)?.seconds ?? 0))
                 if e.recorded { recorded(e) }
                 // While the machine plays by itself, the nameplate names one part per beat.
-                if !e.byHand, e.step % 4 == 0, AudioEngine.now - lastHand > 2.5, Family.of(key: e.key) != .ticks, Family.of(key: e.key) != .thuds { shown = e.key; isShownByHand = false }
+                if !e.byHand, e.step % 4 == 0, AudioEngine.now - lastHand > 6, Family.of(key: e.key) != .ticks, Family.of(key: e.key) != .thuds {
+                    let key = e.key   // named when it is heard, not when it is scheduled
+                    DispatchQueue.main.asyncAfter(deadline: .now() + max(0, e.time + latency - AudioEngine.now)) { [weak self] in
+                        guard let self, isRunning, AudioEngine.now - lastHand > 6 else { return }
+                        shown = key; isShownByHand = false
+                    }
+                }
             }
         }
         audio.sleepIfIdle(playing: isRunning || AudioEngine.now < lastSound + 1)

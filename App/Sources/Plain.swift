@@ -10,9 +10,12 @@ enum Plain {
         "engine accelerating revving": "an engine revving", "vehicle skidding": "skidding tyres", "stream burbling": "a stream", "traffic noise": "traffic",
         "whale vocalization": "a whale", "bird vocalization": "a bird", "fire crackle": "a crackling fire", "horse clip clop": "a horse", "tearing": "something tearing",
         "power windows": "a car window", "rope skipping": "a skipping rope", "artillery fire": "artillery", "duck quack": "a duck", "sheep bleat": "a sheep",
-        "goose honk": "a goose", "crow caw": "a crow", "mechanical fan": "a fan", "fowl": "a chicken", "babble": "a crowd", "door bell": "a doorbell", "bird squawk": "a parrot",
+        "goose honk": "a goose", "crow caw": "a crow", "mechanical fan": "a fan", "fowl": "a chicken", "babble": "a crowd", "belly laugh": "laughter", "door bell": "a doorbell", "bird squawk": "a parrot",
     ]
     private static let uncounted: Set<String> = ["percussion", "timpani", "laughter", "water", "wind", "rain", "fire", "thunder", "chatter", "traffic", "applause", "static"]
+
+    /// Every word a person might type for a label. A search for "bell" should not find a belly laugh.
+    static func searchable(_ label: String) -> String { label == "belly laugh" ? "laughter" : "\(label) \(words(label))" }
 
     /// "a bell", "rain", "someone walking".
     static func words(_ label: String) -> String {
