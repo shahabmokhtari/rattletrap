@@ -58,11 +58,10 @@ import Workshop
 
     func clear(key: Int) { parts[key] = PartState(); invalidate() }
 
-    func arrive(_ keys: [Int], style: Arrival) {
+    func arrive(_ keys: [Int], style: Arrival, field: [Float]? = nil) {
         guard !keys.isEmpty else { return }
-        let jobs = keys.map { (parts[$0].slice, cams[$0]) }
-        let fields = Self.bake(jobs)
-        pendingBakes += fields
+        if let field { pendingBakes.append(Bake(slice: parts[keys[0]].slice, field: field)) }
+        else { pendingBakes += Self.bake(keys.map { (parts[$0].slice, cams[$0]) }) }
         let start = now + 0.02, calm = Comfort.isCalm
         for (i, k) in keys.enumerated() {
             let wait: Double = switch style {

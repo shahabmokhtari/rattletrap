@@ -129,7 +129,7 @@ final class StageNSView: MTKView {
             if !e.isARepeat { bench.toggleRunning() }
             return true
         case kVK_Escape:
-            if bench.held != nil { bench.held = nil } else if focused, region == .rail { region = .bed } else { bench.hush() }
+            if bench.held != nil { bench.held = nil } else if !focused, bench.isCatalogueOpen { bench.isCatalogueOpen = false } else if focused, region == .rail { region = .bed } else { bench.hush() }
             return true
         default: break
         }

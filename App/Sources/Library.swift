@@ -15,6 +15,8 @@ import Workshop
     private(set) var phase = Phase.empty
     /// The last name to go by while looking.
     private(set) var passing: Part?
+    /// Told about each sound shown in passing.
+    @ObservationIgnored var onPass: ((Part) -> Void)?
     private(set) var parts: [Part] = []
     private(set) var shelves: [Shelf] = []
     private(set) var newcomers: [Part] = []
@@ -85,7 +87,7 @@ import Workshop
             for p in batch { unique.insert(Self.identity(p)) }
             if ContinuousClock.now - lastShow > .milliseconds(70) {
                 lastShow = .now; count = unique.count
-                passing = batch.first { $0.name.count > 3 && $0.name.count < 26 } ?? passing
+                if let p = batch.first(where: { $0.name.count > 3 && $0.name.count < 26 }) { passing = p; onPass?(p) }
             }
         }
         guard !Task.isCancelled else { return }

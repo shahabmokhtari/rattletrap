@@ -58,14 +58,15 @@ struct Catalogue: View {
         .onChange(of: bench.searches) { isSearching = true }
         .onDisappear { bench.held = nil }
         .onChange(of: selection) { _, id in pick(id) }
-        .onChange(of: bench.held) { _, h in if h == nil { selection = nil } }
+        .onChange(of: bench.held) { _, h in if h == nil { DispatchQueue.main.async { if bench.held == nil { selection = nil } } } }
     }
 
     /// From the search field into what it found.
     private func moveToList() -> KeyPress.Result {
         guard let first = hits.first else { return .ignored }
         isSearching = false; isListing = true
-        selection = first.id
+        // Not in the same breath: the table objects to being changed while it is taking the focus.
+        DispatchQueue.main.async { selection = first.id }
         return .handled
     }
 

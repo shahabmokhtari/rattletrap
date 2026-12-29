@@ -42,6 +42,7 @@ import Workshop
     var held: Part? { didSet { stage.isPlacing = held != nil } }
     /// Whether the user chose what the nameplate shows, or the machine did by playing it.
     private(set) var isShownByHand = false
+    @ObservationIgnored private var isTrying = false
 
     var kit: Kit { state.kit }
     var groove: Groove { state.groove }
@@ -94,11 +95,29 @@ import Workshop
             if let last { await replaceMissing(from: last.kit) }
         } else {
             let roots = roots
+            library.onPass = { [weak self] in self?.tryOut($0) }
             await library.look(roots: await Task.detached { roots() }.value)
+            library.onPass = nil
             if library.parts.isEmpty { noSounds(); return }
             await firstKit()
         }
         library.hearEverythingQuietly()
+    }
+
+    /// While the Mac is being searched, each sound that turns up is tried in a well it would suit.
+    private func tryOut(_ part: Part) {
+        guard !isTrying, !Comfort.isCalm else { return }
+        let family = Family.allCases.max { part.features.fitness(for: $0) < part.features.fitness(for: $1) } ?? .tones
+        let empty = (0..<keyCount).filter { !stage.parts[$0].hasCam }
+        let key = empty.filter { family.keyRange.contains($0) }.randomElement() ?? empty.randomElement() ?? family.keyRange.randomElement()!
+        isTrying = true
+        Task {
+            let made = await Task.detached(priority: .userInitiated) { Machinist.machine(part, forKey: key).map { ($0, CamBaker.bake($0.cam)) } }.value
+            isTrying = false
+            guard let (m, field) = made, library.phase == .looking else { return }
+            stage.setCam(m, key: key)
+            stage.arrive([key], style: .none, field: field)
+        }
     }
 
     private func noSounds() { say(.problem("Nothing here makes a sound", "Drop an app on the bench to look inside it."), for: nil) }

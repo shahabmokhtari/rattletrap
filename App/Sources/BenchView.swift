@@ -128,7 +128,7 @@ struct Nameplate: View {
         if let k = bench.shown, let p = bench.kit.parts[k] {
             return Words(title: p.name, line: describe(p, key: k), icon: p.source, key: k)
         }
-        if !bench.isReady { return Words(title: "Percussive Maintenance", line: "Getting the sounds out.") }
+        if !bench.isReady { return Words(title: "Percussive Maintenance", line: bench.stage.parts.contains { $0.hasCam } ? "Choosing forty of \(lib.count.formatted()) sounds." : "Getting the sounds out.") }
         let places = lib.shelves.count == 1 ? "one place" : "\(lib.shelves.count) places"
         if lib.count < keyCount {
             return Words(title: "Press any key", line: "\(lib.count == 1 ? "One sound was" : "\(lib.count) sounds were") hiding in \(places), so every key has a relative of \(lib.count == 1 ? "it" : "one").")
