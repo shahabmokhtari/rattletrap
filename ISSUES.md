@@ -93,3 +93,19 @@ Everything found while testing, and what became of it. "Seen" means the fix was 
 | 60 | Secondary text in the catalogue was 4.26:1, and its selection 1.11:1 | Darker ink; the selection is a solid plate | Seen |
 | 61 | "2,053 sounds" was also the name of the catalogue button | "Catalogue" | Seen |
 | 62 | "Kept" looked like a link but was a state | "Release" says what it does | Seen |
+
+## Round 4
+
+Abuse run: a damaged work order, a sound that is not a sound, an app with nothing inside, a missing app, 60 strikes,
+30 pegs, 12 catalogue toggles, 12 new kits, 12 undos, a simulated sleep. Then 8,100 sounds in 300 apps with absurdly long
+names, Increase Contrast, Reduce Motion, 820 x 560, and the Intel half under Rosetta.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 63 | A file opened during launch was ignored until the whole Mac had been searched again | It is opened as soon as the bench can play | Seen: the damaged file now explains itself |
+| 64 | Quitting with the catalogue open saved the widened window, which could grow with every launch | The window takes its own width back before it is saved | Width read at quit: 1180 |
+| 65 | At the smallest size Record ran into Share, and Tempo and Swing were cut off | One label of fixed width; the smallest size follows the drawer | Seen |
+| - | A crash report from 13:55 | Not the app: a test build copied outside its folder could not find its library | Report read |
+
+Measured: 120 frames a second under abuse, 520 MB at the peak and 187 MB after settling, 9.5 KB of leaks in all (the
+ones listed were SwiftUI's), no clipped samples in three exports.
