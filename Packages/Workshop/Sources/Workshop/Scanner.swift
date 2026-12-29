@@ -1,0 +1,106 @@
+import Foundation
+
+/// Walks the disk for sounds that shipped inside something else. Read-only.
+public struct Scanner: Sendable {
+    public static let extensions: Set<String> = ["aif", "aiff", "aifc", "wav", "caf", "m4a", "m4r", "mp3", "aac", "flac"]
+
+    /// Recorded speech, voice models and music libraries: thousands of files, none of them a part.
+    static let excluded = [
+        "TTS", "SpeechObjects", "TextToSpeech", "SpeakerRecognition", "Speech/Voices", "SpeechBase",
+        "Language Chooser", "VoiceBanking", "com_apple_MobileAsset", "UAF_Siri", "Apple Loops",
+    ]
+
+    public struct Found: Sendable { public var path: String; public var bytes: Int }
+
+    public static func isExcluded(_ path: String) -> Bool { excluded.contains { path.contains($0) } }
+
+    /// Roots in the order they should be stripped: small and famous first, so parts arrive at once.
+    public static func roots() -> [String] {
+        var r = [
+            "/System/Library/Sounds",
+            "/System/Library/PrivateFrameworks/ToneLibrary.framework",
+            "/System/Library/PrivateFrameworks/ScreenReader.framework",
+            "/Library/Sounds",
+        ]
+        let fm = FileManager.default
+        for dir in ["/Applications", "/System/Applications", "/Applications/Utilities",
+                    "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"] {
+            for item in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where item.hasSuffix(".app") {
+                r.append(dir + "/" + item)
+            }
+            // One level of vendor folders, such as /Applications/Utilities or a suite's own folder.
+            if dir == "/Applications" {
+                for item in (try? fm.contentsOfDirectory(atPath: dir)) ?? []
+                where !item.hasSuffix(".app") && !item.hasPrefix(".") && item != "Utilities" {
+                    r.append(dir + "/" + item)
+                }
+            }
+        }
+        r += ["/System/Library/CoreServices", "/System/Library/PrivateFrameworks",
+              "/System/Library/Frameworks", "/System/Library/Components",
+              "/System/Library/AccessibilityBundles", "/System/Library/PreferencePanes",
+              "/System/Library/ExtensionKit", "/System/Library/Photos",
+              "/System/iOSSupport/System/Library"]
+        return r.filter { fm.fileExists(atPath: $0) }
+    }
+
+    /// Lists every sound below one root.
+    public static func list(_ root: String) -> [Found] {
+        // The enumerator will not descend from a root that is itself a link.
+        let root = (root as NSString).resolvingSymlinksInPath
+        var out: [Found] = []
+        guard let cpath = strdup(root) else { return [] }
+        defer { free(cpath) }
+        var argv: [UnsafeMutablePointer<CChar>?] = [cpath, nil]
+        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return [] }
+        defer { fts_close(fts) }
+        while let e = fts_read(fts) {
+            if Task.isCancelled { break }
+            guard Int32(e.pointee.fts_info) == FTS_F else { continue }
+            let path = String(cString: e.pointee.fts_path)
+            guard let dot = path.lastIndex(of: "."),
+                  path.distance(from: dot, to: path.endIndex) <= 5,
+                  extensions.contains(path[path.index(after: dot)...].lowercased()) else { continue }
+            let bytes = Int(e.pointee.fts_statp.pointee.st_size)
+            guard bytes > 200, bytes < 24_000_000, !isExcluded(path) else { continue }
+            out.append(Found(path: path, bytes: bytes))
+        }
+        return out
+    }
+
+    private static let friendly: [String: String] = [
+        "ScreenReader": "VoiceOver", "ToneLibrary": "Ringtones", "AccessibilitySharedSupport": "Accessibility",
+        "TelephonyUtilities": "Phone Calls", "AssistantServices": "Siri", "SiriUI": "Siri", "SiriVOX": "Siri Setup",
+        "HearingUtilities": "Hearing", "ConversationKit": "FaceTime Calls", "IMDaemonCore": "iMessage",
+        "ChatKit": "Messages Effects", "AXMediaUtilities": "Sound Actions", "UIKitCore": "UIKit",
+        "AudioPasscode": "Audio Passcode", "PowerChime": "Power Chime", "HeadGestures": "Head Gestures",
+        "SecurityInterface": "Security", "Slideshows": "Slideshows",
+    ]
+
+    /// Names the outermost bundle a file lives in.
+    public static func source(of path: String) -> Source {
+        if path.hasPrefix("/System/Library/Sounds/") {
+            return Source(name: "Alert Sounds", path: "/System/Library/Sounds", isApp: false)
+        }
+        if path.hasPrefix("/System/Library/Photos/") {
+            return Source(name: "Photos Memories", path: "/System/Library/Photos", isApp: false)
+        }
+        if path.contains("/CoreAudio.component/") {
+            return Source(name: "Core Audio", path: "/System/Library/Components/CoreAudio.component", isApp: false)
+        }
+        let comps = path.split(separator: "/", omittingEmptySubsequences: true)
+        var acc = ""
+        for c in comps.dropLast() {
+            acc += "/" + c
+            guard let dot = c.lastIndex(of: ".") else { continue }
+            let ext = c[c.index(after: dot)...]
+            let base = String(c[..<dot])
+            if ext == "app" { return Source(name: base, path: acc, isApp: true) }
+            if ["framework", "bundle", "component", "prefPane", "appex", "axuiservice", "xpc", "plugin"].contains(ext) {
+                return Source(name: friendly[base] ?? base, path: acc, isApp: false)
+            }
+        }
+        let folder = (path as NSString).deletingLastPathComponent
+        return Source(name: (folder as NSString).lastPathComponent, path: folder, isApp: false)
+    }
+}
