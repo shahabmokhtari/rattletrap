@@ -174,3 +174,25 @@ Own abuse and shortcut run, a designer, a first-time user, and a bug hunt in the
 | 109 | Pegs did not say which key they play | Pointing at one lights its key | Built, see round 6 |
 | 110 | View had no Enter Full Screen (own finding: a comment claimed AppKit adds it) | A standard item | Read from the live menu, used both ways |
 | 111 | "Wl Completion Sound 13a69e47a3545e…" as a headline (own finding) | Checksums are dropped | Test |
+
+## Round 6
+
+A full round again: all shortcuts, abuse, every state in both appearances, memory and idle, three new reviewers.
+Measured: 119 to 120 frames a second under abuse, 0.0% CPU at rest once sorting is done, memory flat over 150 New Sounds
+(418 to 431 MB while playing, 148 MB at rest), search 3 ms a letter with 2,179 sounds.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 112 | The headline named one key while another key's letter was lit, after a pointer had rested on a peg | The last thing done wins; pointing counts again when the pointer moves | Seen |
+| 113 | Two tips printed over each other on the very first key | One leaves before the next comes | Seen, frame by frame |
+| 114 | Old and new discs were half transparent in the same well | Solid metal: the old one is gone before the new one falls | Seen, frame by frame |
+| 115 | No way to mute a row (asked for by two first-time users) | Click its name, Machine > Mute, or Option-Command-1 to 5. Undo, work orders and exports respect it | Tests, seen |
+| 116 | Smaller copies of a disc read as quieter ones | The headline says "2 semitones up" | Seen |
+| 117 | The Catalogue button turned into "Mail and 3 kept" | It keeps its name; the status has its own place | Seen |
+| 118 | A peg under the pointer looked switched off | Brighter metal and a bright rim | Seen, light and dark |
+| 119 | The semicolon was larger than the capitals; an odd gap beside Record | Right size; one word that lights up | Seen |
+| 120 | Tests wrote to the settings of the real app (own finding) | The count behind the tips is kept with the bench | Seen |
+| 121 | Help did not say what small pegs, new pegs and Save do | It does | Seen |
+
+Not done: a progress bar for the first search. It takes a few seconds, the count climbs and discs arrive; a bar would need a
+total that is not known until the end.

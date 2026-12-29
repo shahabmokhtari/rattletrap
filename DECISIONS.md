@@ -38,3 +38,10 @@ Newest last.
 21. **File names become titles.** At first the raw names were left as found, because they are funny. As a headline at 34
     points `end_call_tone_cept` looked broken instead. The real name is shown on hover and can still be searched for.
 22. **A sound has no colour until it has a key.** Colour means "row" and nothing else.
+23. **Muting is the only mixing control.** Two first-time users asked for it, and it is one click on a word that was already
+    there. Row volumes would need a slider for each row and would turn an instrument into a mixer.
+24. **Placing a sound by hand keeps it.** New Sounds throwing away a deliberate choice was the one time the app felt careless.
+25. **Is it remarkable?** The idea is: every reviewer who saw it cold could say it in one sentence, and all said they would
+    show it to a friend that week. The first ten seconds are the strongest part. The honest limit is the second week: it holds
+    people who like making loops, and is a party trick for the rest. Work orders, one-app kits and new sounds turning up after
+    installs are the reasons to come back. Nothing pointed to a better idea, so it was polished rather than redesigned.
