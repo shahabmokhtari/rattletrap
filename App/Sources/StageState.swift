@@ -16,6 +16,7 @@ import Workshop
         var landsAt = -100.0
         /// The part being lifted out while the new one lands.
         var oldSlice: Int?
+        var oldMarks = 0
         var leavesAt = -100.0
         var kept = false
         /// Lifted off its spindle while a replacement is being chosen.
@@ -50,6 +51,7 @@ import Workshop
         // Two slices per key: the one on show and the one arriving.
         let slice = parts[key].slice == key ? key + keyCount : key
         parts[key].oldSlice = parts[key].hasCam ? parts[key].slice : nil
+        parts[key].oldMarks = cams[key].marks
         parts[key].slice = slice
         parts[key].hasCam = true
         parts[key].leftLoose = parts[key].looseAt != nil

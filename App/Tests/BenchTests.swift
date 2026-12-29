@@ -458,6 +458,62 @@ import Workshop
         b.stop()
     }
 
+    @Test func nobodyWaitsForADiscThatNeverLands() async {
+        // Files deleted while the tones were ringing in used to bring the app down here.
+        #expect(await Bench.pause(until: .infinity) == false); #expect(await Bench.pause(until: .nan) == false)
+        #expect(await Bench.pause(until: -100)); #expect(await Bench.pause(until: AudioEngine.now + 0.02))
+    }
+
+    @Test func droppingTheSameAppAgainIsTheLastWord() async throws {
+        let mac = try PretendMac(), big = try PretendMac(apps: ["Big"], sounds: 200), small = try PretendMac(apps: ["Small"], sounds: 30), b = mac.bench(); await b.open()
+        let s = small.apps.appending(path: "Small.app")
+        b.take([s], at: nil); #expect(await until { b.scope?.name == "Small" }); try await Task.sleep(for: .milliseconds(300))
+        b.take([big.apps.appending(path: "Big.app")], at: nil); b.take([s], at: nil)
+        #expect(await until(20) { b.library.shelves.contains { $0.source.name == "Big" } })
+        try await Task.sleep(for: .seconds(1))
+        #expect(b.scope?.name == "Small")
+    }
+
+    @Test func aWorkOrderFindsADroppedSoundInTheHomeFolder() async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open()
+        let home = mac.root.resolvingSymlinksInPath().path
+        setenv("CFFIXED_USER_HOME", home, 1); defer { unsetenv("CFFIXED_USER_HOME") }
+        try #require(NSHomeDirectory() == home)
+        a.take([try loose(mac)], at: 17); #expect(await until { a.kit.parts[17]?.name == "loose" })
+        #expect(a.workOrder().parts[17]?.path == "loose.wav")   // the way there names the person and stays here
+        let file = mac.root.appending(path: "own.workorder"), saved = a.kit.parts
+        a.save(to: file); a.toggleKept(17); a.swap(17)
+        #expect(await until { a.kit.parts[17]?.name != "loose" })
+        a.rememberNow(); try await Task.sleep(for: .milliseconds(400))
+        let b = mac.bench(); await b.open()                      // also after the app has been closed
+        b.openWorkOrder(file)
+        #expect(await until { b.kit.parts == saved })
+    }
+
+    @Test func aWorkOrderWaitsForTheFirstSearch() async throws {
+        let theirs = try PretendMac(apps: ["Other"], sounds: 60), a = theirs.bench(); await a.open()
+        let file = theirs.root.appending(path: "o.workorder"); a.save(to: file)
+        for p in a.library.parts where p.path != a.kit.parts[20]!.path { try FileManager.default.removeItem(atPath: p.path) }
+        let mac = try PretendMac(sounds: 160), b = mac.bench()
+        let opening = Task { await b.open() }
+        try await Task.sleep(for: .milliseconds(20))
+        b.take([file], at: nil); await opening.value
+        #expect(await until { b.groove == a.groove })
+        #expect(Set(b.kit.parts.compactMap { $0?.path }).count > 20)
+    }
+
+    @Test func droppingMoreThanFitsSaysWhatHappened() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        let files = try (0..<44).map { try loose(mac, "l\($0)", tone: 0.02 + 0.01 * Float($0)) }
+        b.take(files, at: nil)
+        #expect(await until(10) { b.notice?.text.contains("40 of 44") == true })
+        #expect(b.notice?.text.contains("no free key") == true)
+        let x = mac.root.appending(path: "x.workorder"), y = mac.root.appending(path: "y.workorder")
+        b.save(to: x); b.newGroove(); b.save(to: y)
+        b.take([x, y], at: nil)
+        #expect(await until { b.notice?.text.contains("Only one work order") == true })
+    }
+
     @Test func onlyCopiesCarryPunchMarks() async throws {
         let mac = try PretendMac(apps: ["Few"], sounds: 3), b = mac.bench(); await b.open()
         let first = try #require((0..<keyCount).first { b.kit.copy($0) == 0 })

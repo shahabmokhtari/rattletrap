@@ -82,7 +82,8 @@ import Workshop
                             if !batch.isEmpty { out.yield(batch) }
                         }
                     }
-                    for _ in 0..<max(4, ProcessInfo.processInfo.activeProcessorCount - 2) { next() }
+                    // The first time somebody is waiting. After that the bench is already playing, and this only looks for new apps.
+                    for _ in 0..<(first ? max(4, ProcessInfo.processInfo.activeProcessorCount - 2) : 4) { next() }
                     while await group.next() != nil { next() }
                 }
                 out.finish()

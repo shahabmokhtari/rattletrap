@@ -26,6 +26,18 @@ import Testing
         }
     }
 
+    @Test(arguments: [100, 200, 400]) func newSoundsAreMostlyNewInAMiddlingPool(sounds: Int) {
+        let pool = fakePool(sounds)
+        var kit = KitBuilder.build(from: pool, seed: 1), same = 0, kits = Set<[String?]>()
+        for s in 2..<42 {
+            let next = KitBuilder.build(from: pool, seed: UInt64(s), keeping: kit)
+            same += zip(next.parts, kit.parts).count { $0?.path == $1?.path }
+            kits.insert(next.parts.map { $0?.path }); kit = next
+        }
+        #expect(Double(same) / 40 < (sounds < 150 ? 4 : 1.5), "\(Double(same) / 40) of 40 keys kept their sound")
+        #expect(kits.count == 40)   // not the same two sets, turn and turn about
+    }
+
     @Test func emptyPoolGivesEmptyKit() { #expect(KitBuilder.build(from: [], seed: 1).isEmpty) }
 
     @Test func keepsWhatYouKeep() {

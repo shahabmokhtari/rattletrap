@@ -131,10 +131,14 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
         float wedge = pow(abs(cos(th + 0.98 + n.wobble)), 9.0);
         float3 c = n.color.rgb * mix(0.52 + 0.85 * wedge, 0.38 + 1.15 * max(0.0, side), chamfer);
         c += float3(1) * (0.09 * wedge * (1 - chamfer) + 0.32 * pow(max(0.0, side), 3.0) * chamfer);
-        c = mix(c, c * 1.7 + 0.26, n.grooves.w);
+        // Struck: more light on the same colour, and a bright rim. White in the colour would look switched off.
+        c *= 1 + 1.7 * n.grooves.w;
+        c = mix(c, float3(0.95), n.grooves.w * smoothstep(0.075 + aa, 0.075 - aa, abs(r - R + 0.07)));
         // Under the pointer: polished, with a bright rim. Adding white would make it look switched off.
         c = mix(c, c * 1.35, n.hover);
         c = mix(c, float3(0.95), n.hover * smoothstep(0.055 + aa, 0.055 - aa, abs(r - R + 0.05)));
+        // A peg that is not there yet is only its outline.
+        if (n.kept > 0) return float4(n.color.rgb * (dark ? 1.3 : 0.9), 1) * a * smoothstep(R - 0.20 - aa, R - 0.20 + aa, r) * n.alpha;
         return mix(o, float4(c, 1), a) * n.alpha;
     }
 
@@ -182,11 +186,11 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
     float2 q = float2(p.x * turn.x + p.y * turn.y, -p.x * turn.y + p.y * turn.x);
     // Punch marks tell copies of one sound apart, like the numbers struck into a set of keys.
     for (int k = 0; k < int(n.kept); k++) {
-        float at = 0.62 + 0.42 * k;
+        float at = 0.62 + 0.60 * k;
         float2 m = q / zoom - 0.262 * float2(sin(at), -cos(at));
         float hole = length(m), w = aa / zoom;
-        c = mix(c, c * 1.5 + 0.10, smoothstep(0.044 + w, 0.044 - w, length(m + L * 0.010)) * 0.8);
-        c = mix(c, n.color.rgb * 0.10, smoothstep(0.034 + w, 0.034 - w, hole));
+        c = mix(c, c * 1.5 + 0.10, smoothstep(0.062 + w, 0.062 - w, length(m + L * 0.012)) * 0.8);
+        c = mix(c, n.color.rgb * 0.10, smoothstep(0.050 + w, 0.050 - w, hole));
     }
     float3 screw = float3(1) * (0.055 + 0.36 * pow(abs(cos(th + 0.98)), 14.0));
     screw *= 1 - 0.92 * smoothstep(0.022, 0.012, abs(q.x));

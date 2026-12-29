@@ -21,7 +21,7 @@ struct BenchView: View {
                         .frame(width: plan.width, height: 44 * z)
                         .offset(x: plan.left, y: min(geo.size.height - (12 + 44) * z, plan.railTop + plan.laneHeight * 5 + 16 * z))
                 }
-                .environment(\.enlarge, z)
+                .environment(\.enlarge, z).environment(\.isTyping, bench.isTyping)
             }
             .frame(width: drawer.benchWidth)
             if drawer.isShown {
@@ -230,7 +230,7 @@ struct Nameplate: View {
             }
             .layoutPriority(1)
             Spacer(minLength: 20)
-            Whereabouts(bench: bench)
+            Whereabouts(bench: bench, letters: letters)
         }
     }
 }
@@ -238,6 +238,7 @@ struct Nameplate: View {
 /// How many sounds, from where, and the way into the catalogue.
 private struct Whereabouts: View {
     @Bindable var bench: Bench
+    var letters: [String]
     @Environment(\.enlarge) private var z
     var body: some View {
         VStack(alignment: .trailing, spacing: 0) {
@@ -257,6 +258,8 @@ private struct Whereabouts: View {
                 .padding(.trailing, -13 * z)
                 if let row = bench.pointedRow {
                     Text(bench.groove.isMuted(row) ? "Click to hear \(row.name.lowercased()) again" : "Click to mute \(row.name.lowercased())").font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
+                } else if bench.isPointingAtRoom, let k = bench.pointed {
+                    Text("Click for a peg that plays \(letters[k])").font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
                 } else if let scopeLine {
                     HStack(spacing: 10 * z) {
                         Text(scopeLine).font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)

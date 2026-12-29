@@ -236,3 +236,28 @@ All shortcuts, abuse, every state in both appearances, and three new reviewers: 
 
 Not changed: a kept sound on a drive that is not attached at launch is replaced for good (the app now says so). The clamps are
 drawn at fixed places, so a very narrow disc can leave one holding air.
+
+## Round 8
+
+All shortcuts, abuse, every state in both appearances, memory, idle, launch load, and three new reviewers.
+Measured: 119.5 frames a second under abuse with 2,179 sounds, memory 423, 523, 527, 476, 205 MB over 150 New Sounds and 100
+new grooves, 0.0% CPU at rest. A work order saved, buried and reopened gives the same tempo, swing and pegs.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 152 | **Crash**: files deleted while the tones were ringing in (or the headline waiting) meant waiting until infinity | One safe way to wait | Test; the probe that crashed at round 13 passes all 40. My first test for it passed with the bug put back, so it was thrown away |
+| 153 | Dropping the app already in use, right after a larger one, lost to the larger one (caused by 146) | The last word counts here too | Test |
+| 154 | 144 was only fixed outside the home folder, where nobody keeps sounds. Inside it a work order holds no path | This Mac remembers the way itself, outside the work order | Test, also after closing the app |
+| 155 | A work order dropped during the first search could fill the bench with a single sound (caused by 144) | It waits for the search | Test |
+| 156 | About every other press of New Sounds put the same recording back on a key under another file name (own finding, seen in a capture; measured 0.47 a press) | Alike counts as the same | Measured again: 0 in 200 |
+| 157 | With 60 to 400 sounds New Sounds still repeated up to 10 keys a press | The ones just heard go last | Test |
+| 158 | Every launch kept up to 650% CPU busy for five seconds looking for new apps (own finding) | Four folders at a time instead of fourteen, just as quick | Measured: 160 to 195%, 0.0% after six seconds |
+| 159 | "The rest are not sounds" when there were only too many; several work orders dropped together opened one silently | Each case has its own words | Test |
+| 160 | Keys typed into the grid did not count as last hit | They do | By reading |
+| 161 | Leaving discs rose over the letters, went see-through and lost their punch marks | They drop down the hole, solid, into the dark | Seen, frame by frame |
+| 162 | A struck peg turned pale, as if switched off; a peg not yet placed looked the same | More light on the same colour and a bright rim; an outline for one that is not there | Seen, light and dark |
+| 163 | Soft hits were barely smaller; punch marks were tiny | Half the size; larger marks, further apart | Seen |
+| 164 | Space, return and Shift hints stayed lit while the search field had the keyboard | They dim | Seen |
+| 165 | Only Help said what a new peg plays | Pointing at an empty hole says "Click for a peg that plays 3" | Seen |
+
+Not changed: "1 Beacon" is the name Apple gave the file.

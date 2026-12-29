@@ -32,6 +32,8 @@ extension Color {
 extension EnvironmentValues {
     /// Lettering grows with the machine in a large window.
     @Entry var enlarge: CGFloat = 1
+    /// Somebody is typing, so the plain keys do not do what the legends say.
+    @Entry var isTyping = false
 }
 
 extension Font {
@@ -45,12 +47,14 @@ struct Legend: View {
     var inverted = false
     var on = Color.bed
     @Environment(\.enlarge) private var z
+    @Environment(\.isTyping) private var isTyping
     var body: some View {
         Text(text)
             .font(.system(size: 11 * z, weight: .medium)).lineLimit(1).fixedSize()
             .foregroundStyle(inverted ? on : .inkSoft)
             .padding(.horizontal, 6).padding(.vertical, 2)
             .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(inverted ? on.opacity(0.5) : Color.inkSoft.opacity(0.45), lineWidth: 1) }
+            .opacity(isTyping && !text.hasPrefix("⌘") ? 0.3 : 1)
             .accessibilityHidden(true)
     }
 }

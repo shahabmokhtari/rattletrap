@@ -157,6 +157,7 @@ final class StageNSView: MTKView {
     private func enter(_ key: Int) {
         guard let c = bench.stage.cursor else { return }
         let lane = Family.of(key: key).rawValue
+        bench.choose(key)
         bench.setPeg(Peg(key: key, velocity: 0.9), lane: lane, step: c.step)
         bench.stage.cursor = (lane, (c.step + 1) % Groove.steps)
         announceCursor()
@@ -254,9 +255,10 @@ final class StageNSView: MTKView {
     }
     /// Five to ten keys share a lane, so a peg shows which of them it plays, and an empty hole which one it would.
     private func point(at t: BenchLayout.Target?) {
-        var key: Int?
-        if case .hole(let l, let s)? = t { key = bench.stage.pegs[l][s]?.key ?? bench.partForLane(l) }
+        var key: Int?, isRoom = false
+        if case .hole(let l, let s)? = t { isRoom = bench.stage.pegs[l][s] == nil; key = bench.stage.pegs[l][s]?.key ?? bench.partForLane(l) }
         if bench.pointed != key { bench.pointed = key }
+        if bench.isPointingAtRoom != isRoom { bench.isPointingAtRoom = isRoom }
         var row: Family?
         if case .lane(let l)? = t { row = Family(rawValue: l) }
         if bench.pointedRow != row { bench.pointedRow = row }

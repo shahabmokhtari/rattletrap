@@ -14,6 +14,7 @@ import Workshop
     private struct Saved: Codable {
         var kit: Kit, groove: Groove, scope: Source?
         var practice: Int?
+        var loose: [String: String]?
     }
 
     /// Something the machine has to say. It takes over the nameplate until it has been read.
@@ -64,6 +65,10 @@ import Workshop
     private var newSetAt: Int?
     /// The key played by the peg under the pointer.
     var pointed: Int?
+    /// Whether a new peg would go under the pointer, which plays that key.
+    var isPointingAtRoom = false
+    /// The search field has the keyboard, so letters, space and return are only that.
+    var isTyping = false
     /// The row whose name is under the pointer.
     var pointedRow: Family?
     /// How much this person has played, ever. The machine explains itself one line at a time, then stops.
@@ -92,6 +97,10 @@ import Workshop
     @ObservationIgnored private var lastHand = 0.0
     @ObservationIgnored private var isBuilding = false
     @ObservationIgnored private var wantsMore = false
+    /// Where dropped sounds that are in no catalogue were. A work order leaves out the way to anything in the home folder,
+    /// because it names the person, so this Mac remembers it instead.
+    @ObservationIgnored private var loose: [String: String] = [:]
+    private static func label(_ file: String, _ bytes: Int) -> String { "\(file)|\(bytes)" }
     /// The key last hit in each row by a person. What the groove or the opening flourish plays does not count.
     @ObservationIgnored private var lastByHand = [Int?](repeating: nil, count: 5)
     @ObservationIgnored private var lastSound = 0.0
@@ -399,6 +408,9 @@ import Workshop
         return Dictionary(grouping: used, by: { $0 }).max { $0.value.count < $1.value.count }?.key ?? family.keyRange.lowerBound
     }
 
+    /// A key typed into the grid counts as chosen, whether or not it could be heard.
+    func choose(_ key: Int) { lastByHand[Family.of(key: key).rawValue] = key }
+
     private func strikeQuietly(_ key: Int) {
         audio.wake(); audio.mixer.strike(key, velocity: 0.8); shown = key; isShownByHand = true; pointed = nil; lastHand = AudioEngine.now; keepTime()
     }
@@ -467,7 +479,7 @@ import Workshop
 
     func take(_ urls: [URL], at key: Int?) {
         guard let url = urls.first else { return }
-        if url.pathExtension.lowercased() == "workorder" { openWorkOrder(url); return }
+        if url.pathExtension.lowercased() == "workorder" { openWorkOrder(url, alone: urls.count == 1); return }
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return }
         if isDir.boolValue {
@@ -479,6 +491,7 @@ import Workshop
         Task {
             var read: [Part] = []
             for u in urls.prefix(keyCount) { if let p = await library.read(u) { read.append(p) } }
+            let unread = min(urls.count, keyCount) - read.count
             guard let first = read.first else {
                 say(.problem(url.lastPathComponent, "This is not a sound this Mac can read."), for: 6); return
             }
@@ -487,6 +500,7 @@ import Workshop
                 let best = free.sorted().max { p.features.fitness(for: .of(key: $0)) < p.features.fitness(for: .of(key: $1)) }
                 guard let k = placed.isEmpty ? key ?? best : best else { break }
                 next.kit.kept.insert(k); next.kit.put(p, on: k); free.remove(k); placed.append(k)
+                if !library.parts.contains(where: { $0.path == p.path }) { loose[Self.label(p.fileName, p.bytes)] = p.path }
             }
             guard let k = placed.first else {
                 say(.plain("Every sound is kept", "Drop \(first.title) on the key it should replace."), for: 6); return
@@ -494,7 +508,7 @@ import Workshop
             let missed = urls.count - placed.count
             change(to: next, named: placed.count == 1 ? "Place Sound" : "Place Sounds", style: .swap) { [self] in
                 strike(k)
-                if missed > 0 { say(.plain("\(placed.count) of \(urls.count) placed", read.count < urls.count ? "The rest are not sounds this Mac can read." : "Every other sound is kept."), for: 6) }
+                if missed > 0 { say(.plain("\(placed.count) of \(urls.count) placed", unread == missed ? "\(missed == 1 ? "The other is not a sound" : "The rest are not sounds") this Mac can read." : unread > 0 ? "\(unread) could not be read, and there was no free key for the others." : "There was no free key for the rest."), for: 6) }
             }
         }
     }
@@ -513,11 +527,13 @@ import Workshop
                 return
             }
             guard let shelf else { say(.plain(name, "Nothing inside makes a sound."), for: 6); return }
-            if scope == shelf.source { newParts() } else { use(only: shelf.source, ticket: mine) }
+            if scope == shelf.source { settled = mine; newParts() } else { use(only: shelf.source, ticket: mine) }
         }
     }
 
-    func openWorkOrder(_ url: URL) {
+    func openWorkOrder(_ url: URL, alone: Bool = true) {
+        // Until the search is over there is nothing to rebuild it from.
+        if isOpening, !isReady { waiting.append { [weak self] in self?.openWorkOrder(url, alone: alone) }; return }
         let mine = ticket()
         Task {
             do {
@@ -525,11 +541,12 @@ import Workshop
                 let order = try WorkOrder.decode(data)
                 // A sound dropped from a folder is in no catalogue, but it may still be where it was.
                 let known = Set((library.parts + kit.parts.compactMap { $0 }).map(\.path))
-                var loose = kit.parts.compactMap { $0 }
+                var strays = kit.parts.compactMap { $0 }
                 for spec in order.parts.compactMap({ $0 }) where !known.contains(spec.path) {
-                    if let p = await library.read(URL(fileURLWithPath: spec.path)), p.bytes == spec.bytes { loose.append(p) }
+                    guard let path = spec.path.hasPrefix("/") ? spec.path : loose[Self.label(spec.file, spec.bytes)] else { continue }
+                    if let p = await library.read(URL(fileURLWithPath: path)), p.bytes == spec.bytes { strays.append(p) }
                 }
-                let r = try order.rebuild(from: library.pool(nil) + library.parts + loose)
+                let r = try order.rebuild(from: library.pool(nil) + library.parts + strays)
                 let source = order.scope.flatMap { name in library.shelves.first { $0.source.name == name }?.source }
                 // Only a file that turned out to be good may push anything else aside.
                 guard mine > settled else { return }
@@ -537,8 +554,9 @@ import Workshop
                 change(to: State(kit: r.kit, groove: order.groove, scope: r.replaced == 0 ? source : nil), named: "Open Work Order", style: .firstDrop)
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 let name = url.deletingPathExtension().lastPathComponent
-                say(.plain(name, r.replaced == 0 ? "All of its sounds were on this Mac."
-                           : "\(r.matched) of its sounds were on this Mac. \(r.replaced) were replaced by the nearest thing."), for: 8)
+                let sounds = r.replaced == 0 ? "All of its sounds were on this Mac."
+                    : "\(r.matched) of its sounds were on this Mac. \(r.replaced) were replaced by the nearest thing."
+                say(.plain(name, alone ? sounds : "Only one work order can be open. " + sounds), for: 8)
             } catch let e as WorkOrder.Failure {
                 say(.problem(url.lastPathComponent, [e.errorDescription, e.recoverySuggestion].compactMap { $0 }.joined(separator: " ")), for: 9)
             } catch {
@@ -661,8 +679,8 @@ import Workshop
                 await replaceMissing(from: next.kit)
             }
             if style == .firstDrop { ring(landed) }
-            if let k = shown, landed.contains(k), stage.landing(k) > AudioEngine.now {
-                Task { try? await Task.sleep(for: .seconds(stage.landing(k) - AudioEngine.now)); engrave(landed: true) }
+            if let k = shown, landed.contains(k), stage.landing(k).isFinite, stage.landing(k) > AudioEngine.now {
+                Task { if await Self.pause(until: stage.landing(k)) { engrave(landed: true) } }
             }
             trimCache()
         }
@@ -672,6 +690,14 @@ import Workshop
         rememberSoon()
     }
 
+    /// Waits for a moment on the audio clock. A disc that is off its spindle lands at infinity, which nobody can wait for.
+    static func pause(until time: Double) async -> Bool {
+        guard time.isFinite else { return false }
+        let wait = time - AudioEngine.now
+        if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+        return true
+    }
+
     /// The tones sound as they land, low to high.
     private func ring(_ keys: [Int]) {
         let tones = keys.filter { Family.of(key: $0) == .tones }
@@ -679,8 +705,8 @@ import Workshop
         audio.wake(); keepTime()
         Task {
             for k in tones {
-                let wait = stage.landing(k) - AudioEngine.now - audio.latency
-                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                // Somebody may have asked for other sounds since, and this one is off its spindle.
+                guard await Self.pause(until: stage.landing(k) - audio.latency) else { continue }
                 guard !isRunning else { return }
                 audio.mixer.strike(k, velocity: 0.42)
             }
@@ -782,12 +808,13 @@ import Workshop
     func rememberNow() { if let stateStore, isReady { remember(at: stateStore) } }
     private func remember(at url: URL) {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let d = try? JSONEncoder().encode(Saved(kit: kit, groove: groove, scope: scope, practice: practice)) { try? d.write(to: url, options: .atomic) }
+        if let d = try? JSONEncoder().encode(Saved(kit: kit, groove: groove, scope: scope, practice: practice, loose: loose)) { try? d.write(to: url, options: .atomic) }
     }
     private func loadState() -> State? {
         guard let stateStore, let d = try? Data(contentsOf: stateStore), let s = try? JSONDecoder().decode(Saved.self, from: d),
               s.groove.isValid, s.kit.parts.count == keyCount else { return nil }
         practice = max(0, s.practice ?? 0)
+        loose = s.loose ?? [:]
         return State(kit: s.kit, groove: s.groove, scope: s.scope)
     }
 }

@@ -54,7 +54,9 @@ public enum KitBuilder {
             kit.kept = old.kept
             for k in old.kept { if let p = old.parts[k] { kit.settled = (kit.settled ?? [:]).merging([k: .init(path: p.path, copy: old.copy(k))]) { $1 } }; kit.parts[k] = old.parts[k]; if let n = old.parts[k]?.fileName { used.insert(n) } }
         }
-        let stale = Set((old?.parts ?? []).compactMap { $0?.fileName })
+        // The same recording may be in another app under another name, and is no newer for that.
+        let last = (old?.parts ?? []).compactMap { $0 }, names = Set(last.map(\.fileName))
+        let stale = last.isEmpty ? [] : Set(pool.filter { p in names.contains(p.fileName) || last.contains { $0.features.isSameSound(as: p.features) } }.map(\.path))
         // Scarce families choose first, or the tones would eat every pitched sound the bass needs.
         for family in [Family.thuds, .bass, .snaps, .ticks, .tones] {
             var picks = choose(family, from: pool, count: family.keyRange.count, stale: stale, used: &used, rng: &rng)
@@ -98,8 +100,8 @@ public enum KitBuilder {
         // A sound that fits is worth more than variety, but among those that fit, variety wins.
         let good = scored.filter { $0.1 > 0.55 }
         // Asked for new sounds, nobody wants the ones they just had, as long as there are plenty of others.
-        let fresh = good.filter { !stale.contains($0.0.fileName) }
-        if fresh.count >= count * 2 { scored = fresh } else if good.count >= count * 2 { scored = good } else { scored = Array(scored.prefix(max(count * 2, good.count))) }
+        let fresh = good.filter { !stale.contains($0.0.path) }, isPlenty = fresh.count >= count * 2
+        if isPlenty { scored = fresh } else if good.count >= count * 2 { scored = good } else { scored = Array(scored.prefix(max(count * 2, good.count))) }
 
         var bySource: [Source: [(Part, Float)]] = [:]
         for s in scored { bySource[s.0.source, default: []].append(s) }
@@ -112,11 +114,12 @@ public enum KitBuilder {
             let source = sources[Int(rng.unit() * Float(sources.count)) % sources.count]
             guard let options = bySource[source], !options.isEmpty else { continue }
             let (part, score) = options[Int(rng.unit() * Float(options.count)) % options.count]
-            guard rng.chance(score * score + 0.05), !used.contains(part.fileName),
+            // With fewer, the ones just heard may come back, but the others go first.
+            guard rng.chance((score * score + 0.05) * (stale.contains(part.path) ? 0.08 : 1)), !used.contains(part.fileName),
                   !out.contains(where: { $0.features.isSameSound(as: part.features) }) else { continue }
             used.insert(part.fileName); out.append(part)
         }
-        for (part, _) in scored where out.count < count && !used.contains(part.fileName)
+        for (part, _) in scored.filter({ !stale.contains($0.0.path) }) + scored.filter({ stale.contains($0.0.path) }).shuffled(using: &rng) where out.count < count && !used.contains(part.fileName)
             && !out.contains(where: { $0.features.isSameSound(as: part.features) }) {
             used.insert(part.fileName); out.append(part)
         }

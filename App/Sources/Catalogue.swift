@@ -84,9 +84,9 @@ struct Catalogue: View {
         .dropDestination(for: URL.self) { urls, _ in bench.take(urls, at: nil); return !urls.isEmpty }
         .onAppear { isSearching = true }
         .onChange(of: bench.searches) { isSearching = true }
-        .onDisappear { bench.held = nil }
+        .onDisappear { bench.held = nil; bench.isTyping = false }
         // Back in the search field, keys are letters again, so nothing may still be waiting for one.
-        .onChange(of: isSearching) { _, on in if on { bench.held = nil } }
+        .onChange(of: isSearching) { _, on in bench.isTyping = on; if on { bench.held = nil } }
         .onChange(of: selection) { _, id in pick(id) }
         .onChange(of: bench.held) { _, h in if h == nil { DispatchQueue.main.async { if bench.held == nil { selection = nil } } } }
     }
