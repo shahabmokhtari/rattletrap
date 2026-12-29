@@ -1,0 +1,83 @@
+import Foundation
+
+/// A saved groove. It names and describes its parts but holds no audio: on another Mac each part is
+/// replaced by the nearest sound that Mac has.
+public struct WorkOrder: Codable, Sendable, Equatable {
+    public static let currentVersion = 1
+    public var version = currentVersion
+    public var groove: Groove
+    public var parts: [Spec?]
+    /// Name of the only app used, when the bench was limited to one.
+    public var scope: String?
+
+    public struct Spec: Codable, Sendable, Equatable {
+        public var name: String
+        public var file: String
+        public var source: String
+        public var path: String
+        public var bytes: Int
+        public var features: Features
+    }
+
+    public enum Failure: LocalizedError, Equatable {
+        case unreadable, newer, empty
+        public var errorDescription: String? {
+            switch self {
+            case .unreadable: "This work order is damaged or is not a work order."
+            case .newer: "This work order was made by a newer version of Percussive Maintenance."
+            case .empty: "There are no sounds on the bench to rebuild this work order with."
+            }
+        }
+        public var recoverySuggestion: String? {
+            switch self {
+            case .unreadable: "Ask whoever sent it for a fresh copy."
+            case .newer: "Update the app, then open it again."
+            case .empty: "Wait for the search to finish, then open it again."
+            }
+        }
+    }
+
+    public init(groove: Groove, kit: Kit, scope: String?) {
+        self.groove = groove
+        self.scope = scope
+        // Home folder paths carry the user's name. Nobody else can use them, so they stay here.
+        let home = NSHomeDirectory()
+        parts = kit.parts.map { p in
+            p.map { Spec(name: $0.name, file: $0.fileName, source: $0.source.name,
+                         path: $0.path.hasPrefix(home) ? $0.fileName : $0.path, bytes: $0.bytes, features: $0.features) }
+        }
+    }
+
+    public func encoded() throws -> Data {
+        let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try e.encode(self)
+    }
+
+    public static func decode(_ data: Data) throws -> WorkOrder {
+        struct Version: Decodable { var version: Int }
+        guard let v = try? JSONDecoder().decode(Version.self, from: data) else { throw Failure.unreadable }
+        guard v.version <= currentVersion else { throw Failure.newer }
+        guard let o = try? JSONDecoder().decode(WorkOrder.self, from: data),
+              o.parts.count == keyCount, o.groove.isValid else { throw Failure.unreadable }
+        return o
+    }
+
+    /// Rebuilds the kit from local sounds. `matched` counts the parts found exactly.
+    public func rebuild(from pool: [Part]) throws -> (kit: Kit, matched: Int, replaced: Int) {
+        guard !pool.isEmpty else { throw Failure.empty }
+        var kit = Kit(), matched = 0, replaced = 0, used = Set<String>()
+        let byPath = Dictionary(pool.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        let byFile = Dictionary(pool.map { ("\($0.fileName)|\($0.bytes)", $0) }, uniquingKeysWith: { a, _ in a })
+        for (key, spec) in parts.enumerated() {
+            guard let spec else { continue }
+            if let p = byPath[spec.path] ?? byFile["\(spec.file)|\(spec.bytes)"] {
+                kit.parts[key] = p; used.insert(p.path); matched += 1
+            }
+        }
+        for (key, spec) in parts.enumerated() where kit.parts[key] == nil {
+            guard let spec, let p = KitBuilder.nearest(to: spec.features, family: .of(key: key), in: pool, avoiding: used) else { continue }
+            kit.parts[key] = p; used.insert(p.path); replaced += 1
+        }
+        return (kit, matched, replaced)
+    }
+}

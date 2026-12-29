@@ -3,3 +3,5 @@ DerivedData/
 .DS_Store
 *.xcuserstate
 xcuserdata/
+.build/
+*.xcodeproj/project.xcworkspace/xcuserdata/

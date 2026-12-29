@@ -1,0 +1,88 @@
+import Foundation
+
+/// Which part sits on which key.
+public struct Kit: Codable, Sendable, Equatable {
+    public var parts: [Part?]
+    public var kept: Set<Int> = []
+    public init(parts: [Part?] = .init(repeating: nil, count: keyCount)) { self.parts = parts }
+    public var isEmpty: Bool { parts.allSatisfy { $0 == nil } }
+}
+
+public enum KitBuilder {
+    /// Fills forty keys from whatever there is, even if that is a single sound.
+    public static func build(from pool: [Part], seed: UInt64, keeping old: Kit? = nil) -> Kit {
+        var kit = Kit()
+        guard !pool.isEmpty else { return kit }
+        var rng = SeededRNG(seed)
+        var used = Set<String>()
+        if let old {
+            kit.kept = old.kept
+            for k in old.kept { kit.parts[k] = old.parts[k]; if let n = old.parts[k]?.fileName { used.insert(n) } }
+        }
+        // Scarce families choose first, or the tones would eat every pitched sound the bass needs.
+        for family in [Family.thuds, .bass, .snaps, .ticks, .tones] {
+            var picks = choose(family, from: pool, count: family.keyRange.count, used: &used, rng: &rng)
+            // Lay pitched parts out low to high so each moves as little as possible to reach its note.
+            if family == .tones || family == .bass { picks.sort { $0.features.pitch < $1.features.pitch } }
+            if family == .ticks { picks.sort { $0.features.hit < $1.features.hit } }
+            if family == .thuds { picks.sort { $0.features.brightness < $1.features.brightness } }
+            for (key, part) in zip(family.keyRange, picks) where !kit.kept.contains(key) { kit.parts[key] = part }
+        }
+        return kit
+    }
+
+    /// A different sound for one key, similar enough to keep the groove.
+    public static func swap(_ key: Int, in kit: Kit, pool: [Part], seed: UInt64) -> Part? {
+        guard let current = kit.parts[key] else {
+            return build(from: pool, seed: seed).parts[key]
+        }
+        let family = Family.of(key: key)
+        let present = Set(kit.parts.compactMap { $0?.path })
+        var rng = SeededRNG(seed)
+        let ranked = pool
+            .filter { !present.contains($0.path) && $0.fileName != current.fileName && $0.features.fitness(for: family) > 0.25 }
+            .map { ($0, $0.features.distance(to: current.features) * (0.6 + rng.unit())) }
+            .sorted { $0.1 < $1.1 }
+        if let r = ranked.prefix(12).randomElement(using: &rng) { return r.0 }
+        return pool.filter { $0.path != current.path }.randomElement(using: &rng)
+    }
+
+    /// Nearest relative on this Mac of a part that only exists on another.
+    public static func nearest(to f: Features, family: Family, in pool: [Part], avoiding used: Set<String>) -> Part? {
+        pool.filter { !used.contains($0.path) }.min {
+            $0.features.distance(to: f) - $0.features.fitness(for: family) < $1.features.distance(to: f) - $1.features.fitness(for: family)
+        } ?? pool.first
+    }
+
+    private static func choose(_ family: Family, from pool: [Part], count: Int,
+                               used: inout Set<String>, rng: inout SeededRNG) -> [Part] {
+        var scored = pool.map { ($0, $0.features.fitness(for: family)) }.sorted {
+            $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.path < $1.0.path
+        }
+        // A sound that fits is worth more than variety, but among those that fit, variety wins.
+        let good = scored.filter { $0.1 > 0.55 }
+        if good.count >= count * 2 { scored = good } else { scored = Array(scored.prefix(max(count * 2, good.count))) }
+
+        var bySource: [Source: [(Part, Float)]] = [:]
+        for s in scored { bySource[s.0.source, default: []].append(s) }
+        var out: [Part] = []
+        var tries = 0
+        let sources = bySource.keys.sorted { $0.path < $1.path }
+        while out.count < count, tries < 400 {
+            tries += 1
+            // Pick the app first, then the sound, so one noisy app cannot fill the bench.
+            let source = sources[Int(rng.unit() * Float(sources.count)) % sources.count]
+            guard let options = bySource[source], !options.isEmpty else { continue }
+            let (part, score) = options[Int(rng.unit() * Float(options.count)) % options.count]
+            guard rng.chance(score * score + 0.05), !used.contains(part.fileName) else { continue }
+            used.insert(part.fileName); out.append(part)
+        }
+        for (part, _) in scored where out.count < count && !used.contains(part.fileName) {
+            used.insert(part.fileName); out.append(part)
+        }
+        // Too few different sounds: reuse the best ones. The machinist gives each key its own note.
+        var i = 0
+        while out.count < count { out.append(scored[i % scored.count].0); i += 1 }
+        return out
+    }
+}

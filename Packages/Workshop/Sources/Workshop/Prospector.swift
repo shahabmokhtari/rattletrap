@@ -1,7 +1,7 @@
 import Foundation
 
 /// Walks the disk for sounds that shipped inside something else. Read-only.
-public struct Scanner: Sendable {
+public struct Prospector: Sendable {
     public static let extensions: Set<String> = ["aif", "aiff", "aifc", "wav", "caf", "m4a", "m4r", "mp3", "aac", "flac"]
 
     /// Recorded speech, voice models and music libraries: thousands of files, none of them a part.
