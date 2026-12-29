@@ -61,7 +61,7 @@ import Workshop
         let jobs = keys.map { (parts[$0].slice, cams[$0]) }
         let fields = Self.bake(jobs)
         pendingBakes += fields
-        let start = now + 0.02, calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let start = now + 0.02, calm = Comfort.isCalm
         for (i, k) in keys.enumerated() {
             let wait: Double = switch style {
             case .firstDrop: 0.10 + Double(k % 10) * 0.055 + Double(k / 10) * 0.07

@@ -160,6 +160,7 @@ import Workshop
     func hearEverythingQuietly() {
         listening?.cancel()
         listening = Task { [weak self] in
+            var batches = 0
             while !Task.isCancelled {
                 guard let self else { return }
                 let todo = Array(Self.unique(self.parts).lazy.filter { self.verdicts[$0.path] == nil }.prefix(48))
@@ -167,6 +168,8 @@ import Workshop
                 let v = await Self.classify(todo, width: 2, priority: .utility)
                 if Task.isCancelled { return }
                 self.verdicts.merge(v) { $1 }
+                batches += 1
+                if batches % 8 == 0 { self.save() }   // so that quitting early does not start it over
             }
             self?.save()
         }

@@ -21,6 +21,8 @@
 		8AE8C54AF6E4DB48714C2CB4 /* Bed.shader in Resources */ = {isa = PBXBuildFile; fileRef = E85B810348A2AC5B86C561BA /* Bed.shader */; };
 		8D1CF4D0B275C275D6EBDBFF /* Workshop in Frameworks */ = {isa = PBXBuildFile; productRef = 76BA1722CA751BDBBA431404 /* Workshop */; };
 		AE371BC13549C5D13FE12294 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3114E99EF2D673B2C2B995AB /* Library.swift */; };
+		AF86EA949A6CEE724342B355 /* MainMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ABD7BA98AD7ACF3838463BD /* MainMenu.swift */; };
+		C165ECFF3E0CBA733B65C85E /* Panels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3CA85655D8A38810F00C0E7 /* Panels.swift */; };
 		DDFCC5591BDA23D9F862013C /* PercussiveMaintenanceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AD78A9FF96D636DF5AB42D0 /* PercussiveMaintenanceApp.swift */; };
 		DEBA1B12597D14C2C45827CD /* BenchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 618CE631D970ADC01A6F7F16 /* BenchTests.swift */; };
 		EBD929865B39E7C11269B189 /* Harness.swift in Sources */ = {isa = PBXBuildFile; fileRef = E730FF4550298F6E7B46C0BC /* Harness.swift */; };
@@ -44,6 +46,7 @@
 		3AD78A9FF96D636DF5AB42D0 /* PercussiveMaintenanceApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PercussiveMaintenanceApp.swift; sourceTree = "<group>"; };
 		3C664DA6A58307C16D27EC71 /* PercussiveMaintenance.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PercussiveMaintenance.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		40F75A3808ABA81380A06246 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5ABD7BA98AD7ACF3838463BD /* MainMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainMenu.swift; sourceTree = "<group>"; };
 		618CE631D970ADC01A6F7F16 /* BenchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchTests.swift; sourceTree = "<group>"; };
 		8B873272AD23FF225BFD48A5 /* BedRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BedRenderer.swift; sourceTree = "<group>"; };
 		93349AA76359EF60EC722DD3 /* Catalogue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalogue.swift; sourceTree = "<group>"; };
@@ -51,6 +54,7 @@
 		C84112465C75997FC87F752F /* BenchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchView.swift; sourceTree = "<group>"; };
 		D11AD3B1DAF7F64B1645DFEF /* Workshop */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Workshop; path = Packages/Workshop; sourceTree = SOURCE_ROOT; };
 		D7A0D407F939DCB1F72A3D7C /* StageState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageState.swift; sourceTree = "<group>"; };
+		E3CA85655D8A38810F00C0E7 /* Panels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels.swift; sourceTree = "<group>"; };
 		E730FF4550298F6E7B46C0BC /* Harness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Harness.swift; sourceTree = "<group>"; };
 		E85B810348A2AC5B86C561BA /* Bed.shader */ = {isa = PBXFileReference; path = Bed.shader; sourceTree = "<group>"; };
 		E9709510319CAA81B5FF3E2B /* AudioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngine.swift; sourceTree = "<group>"; };
@@ -132,6 +136,8 @@
 				93349AA76359EF60EC722DD3 /* Catalogue.swift */,
 				E730FF4550298F6E7B46C0BC /* Harness.swift */,
 				3114E99EF2D673B2C2B995AB /* Library.swift */,
+				5ABD7BA98AD7ACF3838463BD /* MainMenu.swift */,
+				E3CA85655D8A38810F00C0E7 /* Panels.swift */,
 				3AD78A9FF96D636DF5AB42D0 /* PercussiveMaintenanceApp.swift */,
 				D7A0D407F939DCB1F72A3D7C /* StageState.swift */,
 				2EDB129737060BF4958D62C6 /* StageView.swift */,
@@ -257,6 +263,8 @@
 				5C9F14EB0260BF69562EC212 /* Catalogue.swift in Sources */,
 				EBD929865B39E7C11269B189 /* Harness.swift in Sources */,
 				AE371BC13549C5D13FE12294 /* Library.swift in Sources */,
+				AF86EA949A6CEE724342B355 /* MainMenu.swift in Sources */,
+				C165ECFF3E0CBA733B65C85E /* Panels.swift in Sources */,
 				DDFCC5591BDA23D9F862013C /* PercussiveMaintenanceApp.swift in Sources */,
 				2B42F8F698948AEA97BCF264 /* StageState.swift in Sources */,
 				5DD22BFF6D345FB4A87F6038 /* StageView.swift in Sources */,

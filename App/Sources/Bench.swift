@@ -10,11 +10,14 @@ import Workshop
         var scope: Source?
     }
 
-    enum Notice: Equatable {
-        case plain(String)
-        case problem(String)
-        var text: String { switch self { case .plain(let t), .problem(let t): t } }
-        var isProblem: Bool { if case .problem = self { true } else { false } }
+    /// Something the machine has to say. It takes over the nameplate until it has been read.
+    struct Notice: Equatable {
+        var title: String
+        var line: String
+        var isProblem = false
+        var text: String { "\(title). \(line)" }
+        static func plain(_ t: String, _ l: String) -> Notice { Notice(title: t, line: l) }
+        static func problem(_ t: String, _ l: String) -> Notice { Notice(title: t, line: l, isProblem: true) }
     }
 
     let library: Library
@@ -33,6 +36,8 @@ import Workshop
     private(set) var isStripping: String?
     private(set) var undoVersion = 0
     var isCatalogueOpen = false
+    /// Counts requests to search, so that the field can take the caret each time.
+    private(set) var searches = 0
     /// A sound picked in the catalogue, waiting for a key.
     var held: Part?
 
@@ -44,6 +49,8 @@ import Workshop
     @ObservationIgnored private var machined: [String: Machined] = [:]
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastHand = 0.0
+    @ObservationIgnored private var isBuilding = false
+    @ObservationIgnored private var wantsMore = false
     @ObservationIgnored private var lastSound = 0.0
     @ObservationIgnored private var recordingStart: State?
     @ObservationIgnored private var tempoBurst: Double = 0
@@ -63,7 +70,7 @@ import Workshop
         undo.groupsByEvent = false
         audio.onFailureChange = { [weak self] in
             guard let self else { return }
-            if let f = self.audio.failure { self.say(.problem(f), for: nil) } else if self.notice?.isProblem == true { self.notice = nil }
+            if let f = self.audio.failure { self.say(.problem("No way to make a sound", f), for: nil) } else if self.notice?.isProblem == true { self.notice = nil }
         }
     }
 
@@ -92,7 +99,7 @@ import Workshop
         library.hearEverythingQuietly()
     }
 
-    private func noSounds() { say(.problem("No sounds were found on this Mac. Drop an app here to look inside it."), for: nil) }
+    private func noSounds() { say(.problem("Nothing here makes a sound", "Drop an app on the bench to look inside it."), for: nil) }
 
     private func firstKit() async {
         let kit = await buildKit(scope: nil, seed: .random(in: 0 ... .max), keeping: nil)
@@ -102,7 +109,7 @@ import Workshop
     /// Builds a kit and throws out any part that turns out to be somebody talking.
     private func buildKit(scope: Source?, seed: UInt64, keeping old: Kit?) async -> Kit {
         var kit = KitBuilder.build(from: library.pool(scope), seed: seed, keeping: old)
-        for _ in 0..<3 {
+        for _ in 0..<12 {
             await library.hear(kit.parts.compactMap { $0 })
             let voices = kit.parts.contains { p in p.map { (library.verdicts[$0.path]?.speech ?? 0) >= 0.6 } ?? false }
             guard voices else { break }
@@ -134,6 +141,7 @@ import Workshop
         audio.mixer.strike(key, velocity: velocity, record: isRecording && isRunning)
         lastHand = AudioEngine.now
         shown = key
+        if notice?.isProblem == false { say(nil, for: nil) }
         if !hasPlayed { hasPlayed = true }
         keepTime()
     }
@@ -181,7 +189,7 @@ import Workshop
         let mixer = audio.mixer
         Task {
             guard let m = await Task.detached(operation: { Machinist.original(part) }).value else {
-                say(.problem("\(part.fileName) could not be read."), for: 5); return
+                say(.problem(part.name, "\(part.fileName) could not be read."), for: 5); return
             }
             mixer.load(m.samples, key: Mixer.auditionKey)
             mixer.strike(Mixer.auditionKey)
@@ -194,11 +202,22 @@ import Workshop
 
     func newParts() {
         guard isReady else { return }
-        let scope = scope, old = kit
+        // Somebody hammering Return gets one more set when this one is in, not a queue of them.
+        guard !isBuilding else { wantsMore = true; return }
+        isBuilding = true
         Task {
-            let kit = await buildKit(scope: scope, seed: .random(in: 0 ... .max), keeping: old)
-            var next = state; next.kit = kit
-            change(to: next, named: "New Parts", style: .swap)
+            repeat {
+                wantsMore = false
+                let scope = scope, kept = kit.kept
+                let kit = await buildKit(scope: scope, seed: .random(in: 0 ... .max), keeping: kit)
+                // Whatever was kept or used only in the meantime wins.
+                guard self.scope == scope, self.kit.kept == kept else { wantsMore = self.scope == scope; continue }
+                var next = state; next.kit = kit
+                let old = commit(next)
+                registerUndo(from: old, named: "New Parts")
+                await fit(next, over: old, style: .swap)
+            } while wantsMore
+            isBuilding = false
         }
     }
 
@@ -296,6 +315,12 @@ import Workshop
         change(to: next, named: "Try New Sounds", style: .firstDrop)
     }
 
+    /// Opens the catalogue with the caret in its search field, also when it is open already.
+    func findASound() {
+        isCatalogueOpen = true
+        searches += 1
+    }
+
     // MARK: Files
 
     func take(_ urls: [URL], at key: Int?) {
@@ -306,7 +331,7 @@ import Workshop
         if isDir.boolValue { strip(url) } else {
             Task {
                 guard let part = await library.read(url) else {
-                    say(.problem("\(url.lastPathComponent) is not a sound this Mac can read."), for: 6); return
+                    say(.problem(url.lastPathComponent, "This is not a sound this Mac can read."), for: 6); return
                 }
                 let best = (0..<keyCount).filter { !kit.kept.contains($0) }.max { part.features.fitness(for: .of(key: $0)) < part.features.fitness(for: .of(key: $1)) }
                 mount(part, on: key ?? best ?? 0)
@@ -320,7 +345,7 @@ import Workshop
         Task {
             let shelf = await library.strip(url)
             isStripping = nil
-            guard let shelf else { say(.plain("\(name) has no sounds inside. It keeps quiet."), for: 6); return }
+            guard let shelf else { say(.plain(name, "Nothing inside makes a sound."), for: 6); return }
             if scope == shelf.source { newParts() } else { use(only: shelf.source) }
         }
     }
@@ -335,12 +360,12 @@ import Workshop
                 change(to: State(kit: r.kit, groove: order.groove, scope: r.replaced == 0 ? source : nil), named: "Open Work Order", style: .firstDrop)
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 let name = url.deletingPathExtension().lastPathComponent
-                say(.plain(r.replaced == 0 ? "\(name) is on the bench."
-                           : "\(name): \(r.matched) parts were on this Mac, \(r.replaced) were replaced by the nearest thing."), for: 8)
+                say(.plain(name, r.replaced == 0 ? "All forty parts were on this Mac."
+                           : "\(r.matched) of its parts were on this Mac. \(r.replaced) were replaced by the nearest thing."), for: 8)
             } catch let e as WorkOrder.Failure {
-                say(.problem([e.errorDescription, e.recoverySuggestion].compactMap { $0 }.joined(separator: " ")), for: 9)
+                say(.problem(url.lastPathComponent, [e.errorDescription, e.recoverySuggestion].compactMap { $0 }.joined(separator: " ")), for: 9)
             } catch {
-                say(.problem("\(url.lastPathComponent) could not be opened. \(error.localizedDescription)"), for: 9)
+                say(.problem(url.lastPathComponent, "It could not be opened. \(error.localizedDescription)"), for: 9)
             }
         }
     }
@@ -351,22 +376,22 @@ import Workshop
         do {
             try workOrder().encoded().write(to: url, options: .atomic)
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
-            say(.plain("Saved \(url.lastPathComponent). It holds no audio, so it can go to anyone."), for: 6)
-        } catch { say(.problem("The work order was not saved. \(error.localizedDescription)"), for: 9) }
+            say(.plain("Saved \(url.deletingPathExtension().lastPathComponent)", "A work order holds no audio, so it can go to anyone."), for: 6)
+        } catch { say(.problem("Not saved", error.localizedDescription), for: 9) }
     }
 
     func export(to url: URL, loops: Int) {
         let groove = groove
         let sounds = Dictionary(uniqueKeysWithValues: (0..<keyCount).compactMap { k in sound(k).map { (k, $0.samples) } })
-        say(.plain("Exporting \(url.lastPathComponent)"), for: nil)
+        say(.plain("Exporting", url.lastPathComponent), for: nil)
         Task {
             do {
                 try await Task.detached {
                     let (l, r) = Mixer.export(groove: groove, sounds: sounds, loops: loops)
                     try Exporter.write(left: l, right: r, to: url)
                 }.value
-                say(.plain("Exported \(url.lastPathComponent)."), for: 6)
-            } catch { say(.problem("The audio was not exported. \(error.localizedDescription)"), for: 9) }
+                say(.plain("Exported", "\(url.lastPathComponent) is in \(url.deletingLastPathComponent().lastPathComponent)."), for: 6)
+            } catch { say(.problem("Not exported", error.localizedDescription), for: 9) }
         }
     }
 
@@ -483,7 +508,7 @@ import Workshop
         }
     }
     private func trimCache() {
-        guard machined.count > 600 else { return }
+        guard machined.count > 200 else { return }
         let live = Set((0..<keyCount).compactMap { k in kit.parts[k].map { Self.tag(k, $0) } })
         machined = machined.filter { live.contains($0.key) }
     }

@@ -8,15 +8,22 @@ struct Catalogue: View {
     @State private var selection: String?
     @State private var open: Set<String> = []
     @FocusState private var isSearching: Bool
+    @FocusState private var isListing: Bool
 
     private var hits: [Part] {
         let words = query.lowercased().split(separator: " ")
         guard !words.isEmpty else { return [] }
         let verdicts = bench.library.verdicts
-        return bench.library.shelves.lazy.flatMap(\.parts).filter { p in
-            let text = "\(p.name) \(p.source.name) \(verdicts[p.path]?.resembles.joined(separator: " ") ?? "")".lowercased()
-            return words.allSatisfy { text.contains($0) }
+        // Names first, then apps, then what the sound resembles.
+        var ranked: [[Part]] = [[], [], []]
+        for p in bench.library.shelves.lazy.flatMap(\.parts) {
+            let name = p.name.lowercased(), app = name + " " + p.source.name.lowercased()
+            if words.allSatisfy({ name.contains($0) }) { ranked[0].append(p) } else if words.allSatisfy({ app.contains($0) }) { ranked[1].append(p) } else if let r = verdicts[p.path]?.resembles, !r.isEmpty {
+                let all = app + " " + r.joined(separator: " ")
+                if words.allSatisfy({ all.contains($0) }) { ranked[2].append(p) }
+            }
         }
+        return ranked.flatMap { $0 }
     }
 
     var body: some View {
@@ -24,6 +31,8 @@ struct Catalogue: View {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.inkSoft)
                 TextField("Name, app or what it sounds like", text: $query).textFieldStyle(.plain).focused($isSearching)
+                    .onKeyPress(.downArrow) { moveToList() }
+                    .onSubmit { _ = moveToList() }
                     .onExitCommand { if query.isEmpty { close() } else { query = "" } }
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(Color.inkSoft).accessibilityLabel("Clear search")
@@ -45,9 +54,18 @@ struct Catalogue: View {
         .background(Color.drawer)
         .overlay(alignment: .leading) { Rectangle().fill(.black.opacity(0.18)).frame(width: 1) }
         .onAppear { isSearching = true }
+        .onChange(of: bench.searches) { isSearching = true }
         .onDisappear { bench.held = nil }
         .onChange(of: selection) { _, id in pick(id) }
         .onChange(of: bench.held) { _, h in if h == nil { selection = nil } }
+    }
+
+    /// From the search field into what it found.
+    private func moveToList() -> KeyPress.Result {
+        guard let first = hits.first else { return .ignored }
+        isSearching = false; isListing = true
+        selection = first.id
+        return .handled
     }
 
     private func close() { bench.isCatalogueOpen = false }
@@ -70,7 +88,7 @@ struct Catalogue: View {
     }
 
     private func results(_ parts: [Part]) -> some View {
-        List(parts, selection: $selection) { row($0, showsSource: true) }.listStyle(.sidebar).scrollContentBackground(.hidden)
+        List(parts, selection: $selection) { row($0, showsSource: true) }.focused($isListing).listStyle(.sidebar).scrollContentBackground(.hidden)
     }
 
     private var nothing: some View {
@@ -83,11 +101,11 @@ struct Catalogue: View {
 
     private func row(_ p: Part, showsSource: Bool) -> some View {
         HStack(spacing: 8) {
-            if showsSource { Image(nsImage: IconCache.icon(p.source.path)).resizable().frame(width: 18, height: 18).accessibilityHidden(true) }
-            Text(p.name).lineLimit(1).truncationMode(.middle)
+            if showsSource { SourceIcon(source: p.source, size: 18) }
+            Text(p.name).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 6)
             Text(p.features.duration < 0.995 ? "\(Int(p.features.duration * 1000)) ms" : String(format: "%.1f s", p.features.duration))
-                .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+                .font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.inkSoft)
         }
         .draggable(URL(fileURLWithPath: p.path))
         .contextMenu {
@@ -107,15 +125,15 @@ private struct ShelfRow: View {
     var body: some View {
         let active = bench.scope == shelf.source
         HStack(spacing: 8) {
-            Image(nsImage: IconCache.icon(shelf.source.path)).resizable().frame(width: 22, height: 22).accessibilityHidden(true)
-            Text(shelf.source.name).fontWeight(active ? .semibold : .regular).lineLimit(1)
+            SourceIcon(source: shelf.source, size: 22)
+            Text(shelf.source.name).foregroundStyle(Color.ink).fontWeight(active ? .semibold : .regular).lineLimit(1)
             Spacer(minLength: 4)
             if isOver || active {
                 Button(active ? "In use" : "Play only this") { bench.use(only: active ? nil : shelf.source) }
                     .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.ink)
                     .help(active ? "Go back to everything" : "Build all forty parts from \(shelf.source.name)")
             }
-            Text("\(shelf.parts.count)").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+            Text("\(shelf.parts.count)").font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.inkSoft)
         }
         .frame(height: 28).contentShape(Rectangle())
         .onTapGesture(perform: toggle)

@@ -58,7 +58,9 @@ final class StageNSView: MTKView {
     }
     @available(*, unavailable) required init(coder: NSCoder) { fatalError("not used") }
 
+    var isBesideCatalogue = false
     var hasRenderer: Bool { bed != nil }
+    var debugLink: String { link.map { "paused=\($0.isPaused) still=\(bench.stage.isStill)" } ?? "no link" }
     var framesDrawn: Int { bed?.framesDrawn ?? 0 }
 
     override var isFlipped: Bool { true }
@@ -111,7 +113,8 @@ final class StageNSView: MTKView {
         if window?.firstResponder is NSText || window?.attachedSheet != nil { return false }
         let mods = e.modifierFlags.intersection([.command, .control, .option, .shift])
         guard !mods.contains(.command), !mods.contains(.control) else { return false }
-        let focused = window?.firstResponder === self
+        // When nothing else has the keyboard, the machine does.
+        let focused = window?.firstResponder === self || window?.firstResponder === window
         if let key = KeyMap.index[e.keyCode] {
             guard !e.isARepeat else { return true }
             if focused, region == .rail, mods.isEmpty { enter(key); return true }
@@ -360,28 +363,23 @@ final class BenchElement: NSAccessibilityElement {
     }
 }
 
-/// A menu item that carries its own action.
-final class BlockItem: NSMenuItem {
-    private let run: () -> Void
-    init(_ title: String, _ run: @escaping () -> Void) {
-        self.run = run
-        super.init(title: title, action: #selector(go), keyEquivalent: "")
-        target = self
-    }
-    @available(*, unavailable) required init(coder: NSCoder) { fatalError("not used") }
-    @objc private func go() { run() }
-}
-
 struct Stage: NSViewRepresentable {
     let bench: Bench
     var letters: [String]
     var version: Int
+    var isBesideCatalogue: Bool
     @Binding var dragged: String?
 
     func makeNSView(context: Context) -> StageNSView {
         let v = StageNSView(bench: bench)
         v.onDrag = { dragged = $0 }
+        if !v.hasRenderer { DispatchQueue.main.async { bench.say(.problem("The bench cannot be drawn", "This Mac refused to start its graphics. The keys still play."), for: nil) } }
         return v
     }
-    func updateNSView(_ v: StageNSView, context: Context) { v.letters = letters; v.describe() }
+    func updateNSView(_ v: StageNSView, context: Context) {
+        v.letters = letters; v.describe()
+        // Closing the catalogue hands the keyboard back to the machine.
+        if v.isBesideCatalogue, !isBesideCatalogue { DispatchQueue.main.async { v.window?.makeFirstResponder(v) } }
+        v.isBesideCatalogue = isBesideCatalogue
+    }
 }

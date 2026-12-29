@@ -14,6 +14,8 @@ public struct BenchLayout: Equatable, Sendable {
     public let bedTop: CGFloat
     public let railTop: CGFloat
     public let laneHeight: CGFloat
+    /// How much larger than usual the lettering is.
+    public let enlarge: CGFloat
     public var width: CGFloat { pitch * Self.columns }
     public var right: CGFloat { left + width }
     public var wellRadius: CGFloat { pitch * 0.455 }
@@ -24,12 +26,18 @@ public struct BenchLayout: Equatable, Sendable {
 
     public init(size: CGSize) {
         self.size = size
-        let w = max(size.width - 2 * Self.margin, 200), h = max(size.height - Self.header - Self.footer, 150)
-        pitch = min(w / Self.columns, h / 5.85, 210)
+        let w = max(size.width - 2 * Self.margin, 200), H = max(size.height, 346), chrome = Self.header + Self.footer
+        // Header and footer grow with the lettering, which grows with the wells, up to half as large again.
+        var tall = (H - chrome) / 5.85
+        if tall > 100 { tall = min(H / (5.85 + chrome / 100), 150) }
+        if H > 1.5 * chrome + 150 * 5.85 { tall = (H - 1.5 * chrome) / 5.85 }
+        pitch = min(w / Self.columns, tall, 210)
+        enlarge = min(1.5, max(1, pitch / 100))
+        let header = Self.header * enlarge, h = H - header - Self.footer * enlarge
         laneHeight = pitch * 0.285
         let content = pitch * 5.75
         left = ((size.width - pitch * Self.columns) / 2).rounded()
-        bedTop = (Self.header + max(0, (h - content) / 2)).rounded()
+        bedTop = (header + max(0, (h - content) / 2)).rounded()
         railTop = bedTop + pitch * 4.32
         railLeft = left + max(pitch * 0.78, 52)
         groupGap = pitch * 0.06

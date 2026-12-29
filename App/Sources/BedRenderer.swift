@@ -75,7 +75,7 @@ import Workshop
         items.withUnsafeBytes { buffer.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         var u = Uniforms(size: SIMD2(Float(view.bounds.width), Float(view.bounds.height)), scale: Float(view.drawableSize.width / view.bounds.width),
                          dark: isDark ? 1 : 0, light: normalize(SIMD2(-0.55, -0.83)),
-                         contrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? 1 : 0)
+                         contrast: Comfort.isBold ? 1 : 0)
         e.setVertexBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
         e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
         e.setRenderPipelineState(bed)
@@ -111,18 +111,18 @@ import Workshop
     private func build(at t: Double) -> [Instance] {
         var out: [Instance] = []
         out.reserveCapacity(Self.maxInstances)
-        let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let calm = Comfort.isCalm
         func v(_ p: CGPoint) -> SIMD2<Float> { SIMD2(Float(p.x), Float(p.y)) }
         let R = Float(layout.wellRadius), r = Float(layout.holeRadius)
 
-        for k in 0..<keyCount { out.append(Instance(pos: v(layout.well(k)), radius: R, kind: 0, color: .zero, hover: stage.hover == .well(k) ? 1 : 0)) }
+        for k in 0..<keyCount { out.append(Instance(pos: v(layout.well(k)), radius: R, kind: 0, color: .zero, hover: stage.hover == .well(k) ? 1 : 0, kept: stage.parts[k].kept ? 1 : 0)) }
         for l in 0..<5 {
             for s in 0..<Groove.steps {
                 let pos = v(layout.hole(l, s)), since = Float(t - stage.pegSince[l][s])
                 let passing = t >= stage.stepAt[s] ? exp(-Float(t - stage.stepAt[s]) * 9) : 0
                 let isCursor = showsFocus && stage.cursor.map { $0.lane == l && $0.step == s } ?? false
-                let hover: Float = stage.hover == .hole(lane: l, step: s) || isCursor ? 1 : 0
-                out.append(Instance(pos: pos, radius: r, kind: 1, color: .zero, grooves: SIMD4(0, 0, 0, stage.pegs[l][s] == nil ? passing : 0), hover: hover))
+                let hover: Float = stage.hover == .hole(lane: l, step: s) ? 1 : 0
+                out.append(Instance(pos: pos, radius: r, kind: 1, color: .zero, grooves: SIMD4(0, 0, 0, stage.pegs[l][s] == nil ? passing : 0), hover: hover, kept: isCursor ? 1 : 0))
                 guard let peg = stage.pegs[l][s] else { continue }
                 let hit = t >= stage.pegStruckAt[l][s] ? Float(t - stage.pegStruckAt[l][s]) : 10
                 let grow = calm ? 1 : 1 - exp(-since * 26) * cos(since * 34)

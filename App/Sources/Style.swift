@@ -16,6 +16,23 @@ extension Color {
     static let record = pair(0xA8260F, 0xFF7A5C)
 }
 
+/// The two display settings the bench draws differently for.
+@MainActor enum Comfort {
+    #if HARNESS
+    static let forced = ProcessInfo.processInfo.environment["PM_COMFORT"] ?? ""
+    static var isCalm: Bool { forced.contains("calm") || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var isBold: Bool { forced.contains("bold") || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+    #else
+    static var isCalm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var isBold: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+    #endif
+}
+
+extension EnvironmentValues {
+    /// Lettering grows with the machine in a large window.
+    @Entry var enlarge: CGFloat = 1
+}
+
 extension Font {
     /// The lettering on the machine.
     static func stamped(_ size: CGFloat) -> Font { .custom("DINAlternate-Bold", size: size) }
@@ -25,9 +42,10 @@ extension Font {
 struct Legend: View {
     var text: String
     var inverted = false
+    @Environment(\.enlarge) private var z
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .medium))
+            .font(.system(size: 11 * z, weight: .medium)).lineLimit(1).fixedSize()
             .foregroundStyle(inverted ? Color.bed : .inkSoft)
             .padding(.horizontal, 6).padding(.vertical, 2)
             .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(inverted ? Color.bed.opacity(0.5) : Color.inkSoft.opacity(0.45), lineWidth: 1) }
@@ -47,11 +65,12 @@ struct PlateButtonStyle: ButtonStyle {
         @State private var isOver = false
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.accessibilityReduceMotion) private var calm
+        @Environment(\.enlarge) private var z
         var body: some View {
             configuration.label
-                .font(.stamped(16))
+                .font(.stamped(16 * z))
                 .foregroundStyle(filled ? Color.bed : tint)
-                .padding(.horizontal, 13).frame(height: 36)
+                .padding(.horizontal, 13 * z).frame(height: 36 * z)
                 .background { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.opacity(filled ? (isOver ? 0.88 : 1) : (configuration.isPressed ? 0.18 : isOver ? 0.10 : 0))) }
                 .contentShape(RoundedRectangle(cornerRadius: 9))
                 .offset(y: configuration.isPressed && !calm ? 1 : 0)
@@ -73,11 +92,12 @@ struct DragNumber: View {
     var set: (Double) -> Void
     @State private var start: Double?
     @State private var isOver = false
+    @Environment(\.enlarge) private var z
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(text).font(.stamped(19)).monospacedDigit().foregroundStyle(Color.ink)
-            Text(label).font(.system(size: 11)).foregroundStyle(Color.inkSoft)
+            Text(text).font(.stamped(19 * z)).monospacedDigit().foregroundStyle(Color.ink)
+            Text(label).font(.system(size: 11 * z)).foregroundStyle(Color.inkSoft)
         }
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.ink.opacity(isOver || start != nil ? 0.09 : 0)) }

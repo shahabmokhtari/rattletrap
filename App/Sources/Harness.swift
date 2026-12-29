@@ -28,7 +28,7 @@ import Workshop
                 let lines = text.split(separator: "\n", omittingEmptySubsequences: true)
                 while offset < lines.count {
                     let l = String(lines[offset]); offset += 1
-                    log("> \(l)")
+                    log(String(format: "> %6.2f ", AudioEngine.now.truncatingRemainder(dividingBy: 1000)) + l)
                     await run(l)
                 }
             }
@@ -51,6 +51,11 @@ import Workshop
         guard let w = window, let cmd = a.first else { log("no window"); return }
         switch cmd {
         case "wait": try? await Task.sleep(for: .seconds(Double(a[1])!))
+        case "activate":
+            NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for: .milliseconds(400)); log("active=\(NSApp.isActive) key=\(w.isKeyWindow)")
+        case "menus":
+            for m in NSApp.mainMenu?.items ?? [] { m.submenu?.update(); log("\(m.title): " + (m.submenu?.items.map { $0.isSeparatorItem ? "|" : $0.title + ($0.isEnabled ? "" : " (off)") + ($0.keyEquivalent.isEmpty ? "" : " [\($0.keyEquivalent == "\u{8}" ? "del" : $0.keyEquivalent)]") }.joined(separator: ", ") ?? "")) }
         case "ready": while !bench.isReady || bench.library.phase != .ready { try? await Task.sleep(for: .milliseconds(20)) }
         case "size": w.setContentSize(NSSize(width: Double(a[1])!, height: Double(a[2])!))
         case "look": NSApp.appearance = NSAppearance(named: a[1] == "dark" ? .darkAqua : .aqua)
@@ -75,6 +80,15 @@ import Workshop
         case "open": NSApp.delegate?.application?(NSApp, open: [URL(fileURLWithPath: String(line.dropFirst(5)))])
         case "save": bench.save(to: out.appending(path: a[1]))
         case "export": bench.export(to: out.appending(path: a[1]), loops: Int(a[2])!)
+        case "cpu":
+            func used() -> Double { var r = rusage(); getrusage(RUSAGE_SELF, &r); return Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6 }
+            let c = used(), t = AudioEngine.now
+            try? await Task.sleep(for: .seconds(Double(a[1])!))
+            var info = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4)
+            _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }
+            log(String(format: "cpu %.1f%% memory %.0f MB", (used() - c) / (AudioEngine.now - t) * 100, Double(info.phys_footprint) / 1e6))
+        case "times": if let n = Int(a[1]) { let rest = a.dropFirst(2).joined(separator: " "); for _ in 0..<n { await run(rest); try? await Task.sleep(for: .milliseconds(30)) } }
+        case "gfx": if let v = stage { log("gfx renderer=\(v.hasRenderer) frames=\(v.framesDrawn) drawable=\(v.drawableSize) bounds=\(v.bounds) window=\(v.window != nil) device=\(v.device?.name ?? "-") visible=\(w.occlusionState.contains(.visible)) screen=\(w.screen?.frame ?? .zero) hidden=\(v.isHiddenOrHasHiddenAncestor) opaque=\(v.layer?.isOpaque ?? false) \(v.debugLink)") }
         case "state": state()
         case "contextmenu":
             if let v = stage, let m = v.menu(for: event(.rightMouseDown, v.convert(v.plan.well(Int(a[1])!), to: nil))!) { log("context: " + m.items.map(\.title).joined(separator: " | ")) }
@@ -138,7 +152,7 @@ import Workshop
                                                    "up": (126, "\u{F700}"), "down": (125, "\u{F701}"), "left": (123, "\u{F702}"), "right": (124, "\u{F703}")]
         if let s = special[name] { post(s.1, s.0, flags(mods)); return }
         let i = KeyMap.fallback.firstIndex(of: name.uppercased())
-        post(name, i.map { KeyMap.codes[$0] } ?? 0, flags(mods))
+        post(mods.contains("shift") ? name.uppercased() : name, i.map { KeyMap.codes[$0] } ?? 0, flags(mods))
     }
 
     private static func post(_ s: String, _ code: UInt16, _ f: NSEvent.ModifierFlags) {

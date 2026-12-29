@@ -4,29 +4,20 @@ import Workshop
 
 extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemaintenance.workorder", conformingTo: .json) }
 
-@main
-struct PercussiveMaintenanceApp: App {
-    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-
-    var body: some Scene {
-        Window("Percussive Maintenance", id: "bench") {
-            BenchView(bench: delegate.bench)
-                .frame(minWidth: 820, minHeight: 560)
-        }
-        .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1180, height: 800)
-        .commands { BenchCommands(bench: delegate.bench) }
-
-        Window("Service Notes", id: "notes") { ServiceNotes() }
-            .windowResizability(.contentSize)
-            .defaultLaunchBehavior(.suppressed)
-            .restorationBehavior(.disabled)
-            .commandsRemoved()
+@main @MainActor enum PercussiveMaintenanceApp {
+    private static let delegate = AppDelegate()
+    static func main() {
+        let app = NSApplication.shared
+        app.delegate = delegate
+        app.setActivationPolicy(.regular)
+        app.run()
     }
 }
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let bench: Bench
+    private var window: NSWindow?
+    private var notes: NSWindow?
     private var pending: [URL] = []
     private var isOpen = false
 
@@ -39,10 +30,26 @@ struct PercussiveMaintenanceApp: App {
         super.init()
     }
 
-    func applicationDidFinishLaunching(_ n: Notification) {
+    func applicationWillFinishLaunching(_ n: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        NSApp.mainMenu = MainMenu.make(bench: bench, notes: { [weak self] in self?.showNotes() })
+    }
+
+    func applicationDidFinishLaunching(_ n: Notification) {
         // Unit tests drive their own bench.
         guard NSClassFromString("XCTestCase") == nil else { return }
+        let w = Self.plate(BenchView(bench: bench), title: "Percussive Maintenance", id: "bench", style: [.miniaturizable, .resizable])
+        w.contentMinSize = NSSize(width: 820, height: 560)
+        w.collectionBehavior.insert(.fullScreenPrimary)
+        w.delegate = self
+        w.setContentSize(NSSize(width: 1180, height: 800))
+        w.center()
+        #if !HARNESS
+        w.setFrameAutosaveName("bench")
+        #endif
+        w.makeKeyAndOrderFront(nil)
+        window = w
+        NSApp.activate()
         Task {
             await bench.open()
             isOpen = true
@@ -54,145 +61,41 @@ struct PercussiveMaintenanceApp: App {
         #endif
     }
 
+    /// A window that is painted enamel from edge to edge.
+    private static func plate(_ view: some View, title: String, id: String, style: NSWindow.StyleMask) -> NSWindow {
+        let w = NSWindow(contentRect: .zero, styleMask: style.union([.titled, .closable, .fullSizeContentView]), backing: .buffered, defer: false)
+        w.title = title
+        w.identifier = .init(id)
+        w.titleVisibility = .hidden
+        w.titlebarAppearsTransparent = true
+        w.isReleasedWhenClosed = false
+        w.isRestorable = false
+        w.backgroundColor = NSColor(Color.bed)
+        // A controller, not a bare hosting view: with the latter the Metal layer never reaches the screen.
+        w.contentViewController = NSHostingController(rootView: view)
+        return w
+    }
+
+    private func showNotes() {
+        if notes == nil {
+            let w = Self.plate(ServiceNotes(), title: "Service Notes", id: "notes", style: [])
+            w.isMovableByWindowBackground = true
+            w.setContentSize(w.contentView!.fittingSize)
+            w.center()
+            notes = w
+        }
+        notes?.makeKeyAndOrderFront(nil)
+    }
+
     func application(_ app: NSApplication, open urls: [URL]) {
         if isOpen { bench.take(urls, at: nil) } else { pending += urls }
-        NSApp.windows.first { $0.identifier?.rawValue.contains("bench") ?? false }?.makeKeyAndOrderFront(nil)
+        window?.makeKeyAndOrderFront(nil)
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    /// The bench is the app. Closing it stops the machine.
+    func windowWillClose(_ n: Notification) { NSApp.terminate(nil) }
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ n: Notification) { bench.rememberNow() }
-}
-
-struct BenchCommands: Commands {
-    @Bindable var bench: Bench
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some Commands {
-        CommandGroup(replacing: .newItem) {
-            Button("Open Work Order…") { Panels.open(bench) }.keyboardShortcut("o")
-            Menu("Open Recent") {
-                // `undoVersion` changes whenever a file is opened, which refreshes this list.
-                let _ = bench.undoVersion
-                ForEach(NSDocumentController.shared.recentDocumentURLs, id: \.self) { u in Button(u.deletingPathExtension().lastPathComponent) { bench.openWorkOrder(u) } }
-                Divider()
-                Button("Clear Menu") { NSDocumentController.shared.clearRecentDocuments(nil) }
-            }
-            Button("Look Inside an App…") { Panels.strip(bench) }.keyboardShortcut("o", modifiers: [.command, .shift])
-        }
-        CommandGroup(replacing: .saveItem) {
-            Button("Save Work Order…") { Panels.save(bench) }.keyboardShortcut("s").disabled(!bench.isReady)
-            Button("Share Work Order…") { Panels.share(bench) }.disabled(!bench.isReady)
-            Divider()
-            Button("Export Audio…") { Panels.export(bench) }.keyboardShortcut("e").disabled(!bench.isReady || bench.groove.isEmpty)
-        }
-        CommandGroup(replacing: .undoRedo) {
-            let _ = bench.undoVersion
-            Button(bench.undo.undoMenuItemTitle) { if !text(#selector(UndoManager.undo)) { bench.performUndo() } }.keyboardShortcut("z").disabled(!bench.undo.canUndo && !isTyping)
-            Button(bench.undo.redoMenuItemTitle) { if !text(#selector(UndoManager.redo)) { bench.performRedo() } }.keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!bench.undo.canRedo && !isTyping)
-        }
-        CommandGroup(after: .pasteboard) {
-            Divider()
-            Button("Find a Sound…") { find() }.keyboardShortcut("f").disabled(!bench.isReady)
-        }
-        CommandGroup(before: .toolbar) {
-            Button(bench.isCatalogueOpen ? "Hide Catalogue" : "Show Catalogue") { bench.isCatalogueOpen.toggle() }.keyboardShortcut("l").disabled(!bench.isReady)
-            Divider()
-        }
-        CommandMenu("Machine") {
-            Group {
-                Button(bench.isRunning ? "Stop" : "Start") { bench.toggleRunning() }
-                Button(bench.isRecording ? "Stop Recording" : "Record") { bench.toggleRecording() }.keyboardShortcut("r")
-                Button("Silence") { bench.hush() }.keyboardShortcut(".")
-                Divider()
-                Button("New Parts") { bench.newParts() }.keyboardShortcut("n")
-                Button("New Groove") { bench.newGroove() }.keyboardShortcut("n", modifiers: [.command, .shift])
-                Button("Clear Groove") { bench.clearGroove() }.keyboardShortcut(.delete).disabled(bench.groove.isEmpty)
-                Divider()
-                Button("Faster") { bench.setTempo(bench.groove.tempo + 1) }.keyboardShortcut("+")
-                Button("Slower") { bench.setTempo(bench.groove.tempo - 1) }.keyboardShortcut("-")
-                Divider()
-                Button("Use Everything on This Mac") { bench.use(only: nil) }.disabled(bench.scope == nil)
-                Menu("Use Only") {
-                    ForEach(bench.library.shelves.prefix(24)) { s in Button("\(s.source.name) (\(s.parts.count))") { bench.use(only: s.source) } }
-                }
-            }
-            .disabled(!bench.isReady)
-        }
-        CommandGroup(replacing: .help) {
-            Button("Service Notes") { openWindow(id: "notes") }.keyboardShortcut("?")
-        }
-    }
-
-    private var isTyping: Bool { NSApp.keyWindow?.firstResponder is NSText }
-    /// Sends undo to a text field when one is being edited.
-    private func text(_ s: Selector) -> Bool {
-        guard let t = NSApp.keyWindow?.firstResponder as? NSText, let u = t.undoManager else { return false }
-        if s == #selector(UndoManager.undo) { if u.canUndo { u.undo() } } else if u.canRedo { u.redo() }
-        return true
-    }
-    private func find() {
-        // Reopening puts the caret in the field.
-        if bench.isCatalogueOpen { bench.isCatalogueOpen = false; DispatchQueue.main.async { bench.isCatalogueOpen = true } } else { bench.isCatalogueOpen = true }
-    }
-}
-
-@MainActor enum Panels {
-    static func open(_ b: Bench) {
-        let p = NSOpenPanel()
-        p.allowedContentTypes = [.workOrder]
-        p.message = "Choose a work order. Parts this Mac does not have are replaced by the nearest it does."
-        p.begin { if $0 == .OK, let u = p.url { b.openWorkOrder(u) } }
-    }
-    static func strip(_ b: Bench) {
-        let p = NSOpenPanel()
-        p.allowedContentTypes = [.application, .folder]
-        p.canChooseDirectories = true
-        p.directoryURL = URL(fileURLWithPath: "/Applications")
-        p.prompt = "Look Inside"
-        p.message = "Choose an app. If it makes sounds, the whole bench will be built from them."
-        p.begin { if $0 == .OK, let u = p.url { b.take([u], at: nil) } }
-    }
-    static func save(_ b: Bench) {
-        let p = NSSavePanel()
-        p.allowedContentTypes = [.workOrder]
-        p.nameFieldStringValue = b.groove.name
-        p.message = "A work order holds the groove and a description of each part, never the audio."
-        p.begin { if $0 == .OK, let u = p.url { b.save(to: u) } }
-    }
-    static func share(_ b: Bench) {
-        let u = FileManager.default.temporaryDirectory.appending(path: "\(b.groove.name).workorder")
-        guard let d = try? b.workOrder().encoded(), (try? d.write(to: u, options: .atomic)) != nil, let v = NSApp.keyWindow?.contentView else {
-            b.say(.problem("The work order could not be prepared for sharing."), for: 6); return
-        }
-        NSSharingServicePicker(items: [u]).show(relativeTo: NSRect(x: v.bounds.midX, y: v.isFlipped ? 60 : v.bounds.maxY - 60, width: 1, height: 1), of: v, preferredEdge: .minY)
-    }
-    static func export(_ b: Bench) {
-        let p = NSSavePanel(), choice = ExportChoice()
-        p.allowedContentTypes = [.wav]
-        p.nameFieldStringValue = b.groove.name
-        let box = NSHostingView(rootView: ExportOptions(choice: choice, seconds: b.groove.length) { [weak p] in p?.allowedContentTypes = [$0 ? .mpeg4Audio : .wav] })
-        box.setFrameSize(box.fittingSize)
-        p.accessoryView = box
-        p.begin { if $0 == .OK, let u = p.url { b.export(to: u, loops: choice.loops) } }
-    }
-}
-
-@MainActor @Observable final class ExportChoice { var loops = 4; var compressed = false }
-
-struct ExportOptions: View {
-    @Bindable var choice: ExportChoice
-    var seconds: Double
-    var format: (Bool) -> Void
-    var body: some View {
-        Form {
-            Picker("Length:", selection: $choice.loops) {
-                ForEach([1, 2, 4, 8, 16], id: \.self) { n in Text("\(n) \(n == 1 ? "round" : "rounds"), \(Int((seconds * Double(n) + 1.8).rounded())) seconds").tag(n) }
-            }
-            Picker("Format:", selection: $choice.compressed) { Text("WAV, 24-bit").tag(false); Text("AAC, 256 kbps").tag(true) }
-        }
-        .fixedSize().padding(16)
-        .onChange(of: choice.compressed) { _, c in format(c) }
-    }
 }
 
 /// Everything the keyboard does, on one sheet.
@@ -206,7 +109,7 @@ struct ServiceNotes: View {
         ("Option and a key", "Keep that part, or release it"),
         ("Up, Down", "Tempo. With Shift, by ten"),
         ("Left, Right", "Swing"),
-        ("Tab", "Go to the rail and place pegs from the keyboard"),
+        ("Tab", "Go to the rail and type pegs into it"),
         ("Escape", "Silence"),
     ]
     var body: some View {
@@ -227,7 +130,7 @@ struct ServiceNotes: View {
             .font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Color.ink)
-        .padding(32).frame(width: 520, alignment: .leading)
-        .background(Color.bed)
+        .padding(.horizontal, 32).padding(.top, 16).padding(.bottom, 32).frame(width: 540, alignment: .leading)
+        .background(Color.bed.ignoresSafeArea())
     }
 }

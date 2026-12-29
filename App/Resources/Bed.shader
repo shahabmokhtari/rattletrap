@@ -80,6 +80,14 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
             o.rgb = mix(o.rgb, float3(0.06) + 0.30 * pow(abs(cos(th + 0.98)), 14.0), s);
         }
         if (n.kind > 0.5 && n.grooves.w > 0) o.rgb += inside * n.grooves.w * (dark ? 0.16 : 0.34);   // playhead passing an empty hole
+        if (n.kept > 0) {
+            // A brass collar holds a kept part; around a hole, the same ring is the keyboard's place on the rail.
+            bool well = n.kind < 0.5;
+            float mid = well ? 1.035 : 1.10, wide = well ? 0.028 : 0.085;
+            float ring = smoothstep(wide + aa, wide - aa, abs(r - mid)) * n.kept;
+            float3 brass = float3(0.80, 0.50, 0.12) * (0.50 + 0.9 * pow(abs(cos(atan2(p.y, p.x) + 0.98)), 9.0));
+            o = mix(o, float4(well ? brass : float3(dark ? 0.86 : 0.010), 1), ring);
+        }
         return o * n.alpha;
     }
 
