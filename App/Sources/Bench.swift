@@ -59,7 +59,7 @@ import Workshop
         case 1...12: "One turn is the whole sound. Wide is loud."
         case 13...70: scope == nil ? "Drop an app here to hear only its sounds" : nil
         case 71...120: "Everything stays the way you leave it"
-        case 121...200: "Send it to a friend, and their Mac plays it with its own sounds"
+        case 121...200: "Save can send this groove to a friend, who hears it in their own Mac’s sounds"
         default: nil
         }
     }

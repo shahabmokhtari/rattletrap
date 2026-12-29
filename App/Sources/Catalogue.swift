@@ -31,6 +31,10 @@ struct Catalogue: View {
             }
             let q = words.joined(separator: " ")
             if q == asked, heard == verdicts.count { return answer }
+            #if HARNESS
+            let began = AudioEngine.now
+            defer { Harness.log("search \(q) took \(String(format: "%.1f", (AudioEngine.now - began) * 1000)) ms for \(lines.count)") }
+            #endif
             // Names first, then apps, then what the sound resembles.
             var ranked: [[Part]] = [[], [], []]
             for l in lines {

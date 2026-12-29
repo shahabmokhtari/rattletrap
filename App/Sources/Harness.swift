@@ -75,7 +75,7 @@ import Workshop
             mouse(.leftMouseDown, NSPoint(x: p[0], y: h - p[1]))
             for i in 1...n { let t = Double(i) / Double(n); mouse(.leftMouseDragged, NSPoint(x: p[0] + (p[2] - p[0]) * t, y: h - p[1] - (p[3] - p[1]) * t)); try? await Task.sleep(for: .milliseconds(12)) }
             mouse(.leftMouseUp, NSPoint(x: p[2], y: h - p[3]))
-        case "hover": if let v = stage { mouse(.mouseMoved, v.convert(v.plan.well(Int(a[1])!), to: nil)) }
+        case "hover": if let v = stage { if let e = event(.mouseMoved, v.convert(a[1] == "hole" ? v.plan.hole(Int(a[2])!, Int(a[3])!) : v.plan.well(Int(a[1])!), to: nil)) { v.mouseMoved(with: e) } }
         case "drop": bench.take([URL(fileURLWithPath: String(line.dropFirst(5)))], at: nil)
         case "open": NSApp.delegate?.application?(NSApp, open: [URL(fileURLWithPath: String(line.dropFirst(5)))])
         case "save": bench.save(to: out.appending(path: a[1]))
@@ -105,7 +105,7 @@ import Workshop
 
     private static func state() {
         let b = bench!, ks = b.kit.parts
-        log("state running=\(b.isRunning) recording=\(b.isRecording) engine=\(b.audio.isRunning) ready=\(b.isReady) parts=\(ks.compactMap { $0 }.count) kept=\(b.kit.kept.sorted()) scope=\(b.scope?.name ?? "-") groove=\(b.groove.name) tempo=\(b.groove.tempo) swing=\(b.groove.swing) pegs=\(b.groove.lanes.map { $0.compactMap { $0 }.count }) shown=\(b.shown.flatMap { ks[$0]?.name } ?? "-") count=\(b.library.count) places=\(b.library.shelves.count) new=\(b.library.newcomers.count) heard=\(b.library.verdicts.count) notice=\(b.notice?.text ?? "-") undo=\(b.undo.canUndo ? b.undo.undoActionName : "-") redo=\(b.undo.canRedo ? b.undo.redoActionName : "-") held=\(b.held?.name ?? "-") catalogue=\(b.isCatalogueOpen) still=\(b.stage.isStill)")
+        log("state running=\(b.isRunning) recording=\(b.isRecording) engine=\(b.audio.isRunning) ready=\(b.isReady) parts=\(ks.compactMap { $0 }.count) kept=\(b.kit.kept.sorted()) scope=\(b.scope?.name ?? "-") groove=\(b.groove.name) tempo=\(b.groove.tempo) swing=\(b.groove.swing) pegs=\(b.groove.lanes.map { $0.compactMap { $0 }.count }) shown=\(b.shown.flatMap { ks[$0]?.name } ?? "-") count=\(b.library.count) places=\(b.library.shelves.count) new=\(b.library.newcomers.count) heard=\(b.library.verdicts.count) notice=\(b.notice?.text ?? "-") undo=\(b.undo.canUndo ? b.undo.undoActionName : "-") redo=\(b.undo.canRedo ? b.undo.redoActionName : "-") pointed=\(bench.pointed.map(String.init) ?? "-") held=\(b.held?.name ?? "-") catalogue=\(b.isCatalogueOpen) still=\(b.stage.isStill)")
     }
 
     private static func fps(_ seconds: Double) async {
