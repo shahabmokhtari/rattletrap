@@ -117,7 +117,7 @@ final class StageNSView: MTKView {
         let focused = window?.firstResponder === self || window?.firstResponder === window
         if let key = KeyMap.index[e.keyCode] {
             guard !e.isARepeat else { return true }
-            if focused, region == .rail, mods.isEmpty { enter(key); return true }
+            if focused, region == .rail, mods.isEmpty, !bench.isRecording { enter(key); return true }
             if mods == .shift { bench.swap(key) } else if mods == .option { bench.toggleKept(key) } else if let part = bench.held {
                 bench.held = nil; bench.mount(part, on: key)
             } else { bench.strike(key) }

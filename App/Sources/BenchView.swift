@@ -129,6 +129,9 @@ struct Nameplate: View {
             return Words(title: p.name, line: describe(p, key: k), icon: p.source, key: k)
         }
         if !bench.isReady { return Words(title: "Percussive Maintenance", line: bench.stage.parts.contains { $0.hasCam } ? "Choosing forty of \(lib.count.formatted()) sounds." : "Getting the sounds out.") }
+        if let only = bench.scope, let n = lib.shelves.first(where: { $0.source == only })?.parts.count {
+            return Words(title: "Press any key", line: n == 1 ? "One sound from \(only.name), under every key." : n < keyCount ? "\(n) sounds from \(only.name), spread over forty keys." : "Forty of the \(n.formatted()) sounds inside \(only.name) are under your fingers.", icon: only)
+        }
         let places = lib.shelves.count == 1 ? "one place" : "\(lib.shelves.count) places"
         if lib.count < keyCount {
             return Words(title: "Press any key", line: "\(lib.count == 1 ? "One sound was" : "\(lib.count) sounds were") hiding in \(places), so every key has a relative of \(lib.count == 1 ? "it" : "one").")
