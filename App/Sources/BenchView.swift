@@ -129,7 +129,11 @@ struct Nameplate: View {
             return Words(title: p.name, line: describe(p, key: k), icon: p.source, key: k)
         }
         if !bench.isReady { return Words(title: "Percussive Maintenance", line: "Getting the sounds out.") }
-        return Words(title: "Press any key", line: "\(lib.count.formatted()) sounds were hiding in \(lib.shelves.count) places on this Mac. Forty of them are under your fingers.",
+        let places = lib.shelves.count == 1 ? "one place" : "\(lib.shelves.count) places"
+        if lib.count < keyCount {
+            return Words(title: "Press any key", line: "\(lib.count == 1 ? "One sound was" : "\(lib.count) sounds were") hiding in \(places), so every key has a relative of \(lib.count == 1 ? "it" : "one").")
+        }
+        return Words(title: "Press any key", line: "\(lib.count.formatted()) sounds were hiding in \(places) on this Mac. Forty of them are under your fingers.",
                      short: "Forty of \(lib.count.formatted()) hidden sounds are under your fingers.")
     }
 

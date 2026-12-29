@@ -1,3 +1,4 @@
+import Accelerate
 import MetalKit
 import Workshop
 
@@ -100,12 +101,26 @@ import Workshop
         guard !stage.pendingBakes.isEmpty else { return }
         let n = CamBaker.side
         for b in stage.pendingBakes {
-            let half = b.field.map { Float16($0) }
+            let half = Self.halves(b.field)
             half.withUnsafeBytes {
                 cams.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, slice: b.slice, withBytes: $0.baseAddress!, bytesPerRow: n * 2, bytesPerImage: n * n * 2)
             }
         }
         stage.pendingBakes = []
+    }
+
+    /// Half floats for the texture. Swift's own Float16 does not exist on Intel Macs.
+    private static func halves(_ x: [Float]) -> [UInt16] {
+        var x = x, out = [UInt16](repeating: 0, count: x.count)
+        let n = vImagePixelCount(x.count)
+        x.withUnsafeMutableBytes { a in
+            out.withUnsafeMutableBytes { b in
+                var from = vImage_Buffer(data: a.baseAddress, height: 1, width: n, rowBytes: a.count)
+                var to = vImage_Buffer(data: b.baseAddress, height: 1, width: n, rowBytes: b.count)
+                vImageConvert_PlanarFtoPlanar16F(&from, &to, 0)
+            }
+        }
+        return out
     }
 
     /// The bar that travels along the rail, one notch per step, like an escapement.

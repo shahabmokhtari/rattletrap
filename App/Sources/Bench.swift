@@ -239,10 +239,10 @@ import Workshop
 
     func swap(_ key: Int) {
         guard isReady, let p = KitBuilder.swap(key, in: kit, pool: library.pool(scope), seed: .random(in: 0 ... .max)) else { return }
-        mount(p, on: key, named: "Swap Part")
+        mount(p, on: key, named: "Swap Sound")
     }
 
-    func mount(_ part: Part, on key: Int, named: String = "Place Part") {
+    func mount(_ part: Part, on key: Int, named: String = "Place Sound") {
         var next = state
         next.kit.parts[key] = part
         change(to: next, named: named, style: .swap) { [weak self] in self?.strike(key) }
@@ -253,7 +253,7 @@ import Workshop
         var next = state
         let keep = !next.kit.kept.contains(key)
         if keep { next.kit.kept.insert(key) } else { next.kit.kept.remove(key) }
-        change(to: next, named: keep ? "Keep Part" : "Release Part", style: .none)
+        change(to: next, named: keep ? "Keep Sound" : "Release Sound", style: .none)
         shown = key; isShownByHand = true; lastHand = AudioEngine.now
     }
 

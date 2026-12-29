@@ -165,7 +165,7 @@ import Workshop
                 guard let self else { return }
                 let todo = Array(Self.unique(self.parts).lazy.filter { self.verdicts[$0.path] == nil }.prefix(48))
                 if todo.isEmpty { break }
-                let v = await Self.classify(todo, width: 2, priority: .utility)
+                let v = await Self.classify(todo, width: 1, priority: .background)   // efficiency cores only: nobody is waiting for this
                 if Task.isCancelled { return }
                 self.verdicts.merge(v) { $1 }
                 batches += 1

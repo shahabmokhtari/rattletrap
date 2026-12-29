@@ -126,13 +126,14 @@ public struct Part: Codable, Sendable, Identifiable, Hashable {
     /// The name its developer gave it, untouched apart from the extension.
     public var name: String { (fileName as NSString).deletingPathExtension }
 
-    public static func == (a: Part, b: Part) -> Bool { a.path == b.path }
-    public func hash(into h: inout Hasher) { h.combine(path) }
+    public static func == (a: Part, b: Part) -> Bool { a.id == b.id }
+    public func hash(into h: inout Hasher) { h.combine(id) }
 }
 
 /// The app or system component a sound was buried in.
 public struct Source: Codable, Sendable, Identifiable, Hashable {
-    public var id: String { path }
+    /// Parts of the system are spread over several bundles with one name; to a person they are one place.
+    public var id: String { isApp ? path : "part of macOS: " + name }
     public var name: String
     /// Path of the outermost bundle, used for its icon and for "Reveal in Finder".
     public var path: String
@@ -142,8 +143,8 @@ public struct Source: Codable, Sendable, Identifiable, Hashable {
         self.name = name; self.path = path; self.isApp = isApp
     }
 
-    public static func == (a: Source, b: Source) -> Bool { a.path == b.path }
-    public func hash(into h: inout Hasher) { h.combine(path) }
+    public static func == (a: Source, b: Source) -> Bool { a.id == b.id }
+    public func hash(into h: inout Hasher) { h.combine(id) }
 }
 
 /// Small, fast, repeatable. The same seed always builds the same machine.

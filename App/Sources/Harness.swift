@@ -91,7 +91,9 @@ import Workshop
         case "gfx": if let v = stage { log("gfx renderer=\(v.hasRenderer) frames=\(v.framesDrawn) drawable=\(v.drawableSize) bounds=\(v.bounds) window=\(v.window != nil) device=\(v.device?.name ?? "-") visible=\(w.occlusionState.contains(.visible)) screen=\(w.screen?.frame ?? .zero) hidden=\(v.isHiddenOrHasHiddenAncestor) opaque=\(v.layer?.isOpaque ?? false) \(v.debugLink)") }
         case "state": state()
         case "contextmenu":
-            if let v = stage, let m = v.menu(for: event(.rightMouseDown, v.convert(v.plan.well(Int(a[1])!), to: nil))!) { log("context: " + m.items.map(\.title).joined(separator: " | ")) }
+            if let v = stage, let m = v.menu(for: event(.rightMouseDown, v.convert(v.plan.well(Int(a[1])!), to: nil))!) { log("context: " + m.items.map(\.title).joined(separator: " | "))
+                if a.count > 2, let i = m.items.firstIndex(where: { $0.title.hasPrefix(a[2...].joined(separator: " ")) }) { m.performActionForItem(at: i) }
+            }
         case "ax": await ax()
         case "fps": await fps(Double(a[1])!)
         case "fullscreen": w.toggleFullScreen(nil)
