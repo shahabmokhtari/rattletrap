@@ -80,6 +80,44 @@ struct PlateButtonStyle: ButtonStyle {
     }
 }
 
+/// A value with its caption, and the arrows that say it can be changed.
+struct Dial: View {
+    var text: String
+    var label: String
+    var isMenu = false
+    @Environment(\.enlarge) private var z
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Text(text).font(.stamped((isMenu ? 17 : 19) * z)).monospacedDigit().foregroundStyle(Color.ink).lineLimit(1).fixedSize()
+                Image(systemName: isMenu ? "chevron.down" : "chevron.up.chevron.down").font(.system(size: 8 * z, weight: .bold)).foregroundStyle(Color.inkSoft)
+            }
+            .frame(height: 23 * z)
+            Text(label).font(.system(size: 11 * z)).foregroundStyle(Color.inkSoft)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 3)
+    }
+}
+
+/// A menu that looks like the other controls on the machine.
+struct PlateMenu<Items: View, Label: View>: View {
+    var help: String
+    var spoken: String?
+    @ViewBuilder var items: Items
+    @ViewBuilder var label: Label
+    @State private var isOver = false
+    var body: some View {
+        Menu { items } label: {
+            label.accessibilityElement(children: .ignore).accessibilityLabel(spoken ?? help).foregroundStyle(Color.ink)
+                .background { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.ink.opacity(isOver ? 0.09 : 0)) }
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .onHover { isOver = $0 }
+        .help(help)
+    }
+}
+
 /// A number you push up and down.
 struct DragNumber: View {
     var label: String
@@ -89,17 +127,13 @@ struct DragNumber: View {
     /// Change per point of travel.
     var perPoint: Double
     var step: Double
+    var range: ClosedRange<Double>
     var set: (Double) -> Void
     @State private var start: Double?
     @State private var isOver = false
-    @Environment(\.enlarge) private var z
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(text).font(.stamped(19 * z)).monospacedDigit().foregroundStyle(Color.ink)
-            Text(label).font(.system(size: 11 * z)).foregroundStyle(Color.inkSoft)
-        }
-        .padding(.horizontal, 8).padding(.vertical, 3)
+        Dial(text: text, label: label)
         .background { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.ink.opacity(isOver || start != nil ? 0.09 : 0)) }
         .contentShape(Rectangle())
         .onHover { isOver = $0 }
@@ -110,8 +144,9 @@ struct DragNumber: View {
             set(from - g.translation.height * perPoint)
         }.onEnded { _ in start = nil })
         .help(help)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label).accessibilityValue(text)
-        .accessibilityAdjustableAction { set(value + ($0 == .increment ? step : -step)) }
+        // To VoiceOver this is a slider with a value, not a drawing that can be dragged.
+        .accessibilityRepresentation {
+            Slider(value: Binding(get: { value }, set: { v in set(v) }), in: range, step: step) { Text(label) }.accessibilityValue(text)
+        }
     }
 }

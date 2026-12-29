@@ -5,7 +5,7 @@ struct BenchView: View {
     @Bindable var bench: Bench
     @State private var dragged: String?
     @State private var letters = KeyMap.letters()
-    @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var drawer = Drawer()
 
     var body: some View {
         HStack(spacing: 0) {
@@ -13,25 +13,73 @@ struct BenchView: View {
                 let plan = BenchLayout(size: geo.size), z = plan.enlarge
                 ZStack(alignment: .topLeading) {
                     Stage(bench: bench, letters: letters, version: bench.undoVersion, isBesideCatalogue: bench.isCatalogueOpen, dragged: $dragged)
-                    Lettering(plan: plan, letters: letters)
-                    Nameplate(bench: bench, dragged: dragged)
+                    Lettering(plan: plan, letters: letters, shown: bench.notice == nil && bench.held == nil ? bench.shown : nil)
+                    Nameplate(bench: bench, letters: letters, dragged: dragged)
                         .frame(width: plan.width, height: 64 * z, alignment: .topLeading)
                         .offset(x: plan.left, y: max(40, plan.bedTop - 22 * z - 62 * z))
-                    Controls(bench: bench, compact: plan.width < 930 * z)
+                    Controls(bench: bench)
                         .frame(width: plan.width, height: 44 * z)
                         .offset(x: plan.left, y: min(geo.size.height - (12 + 44) * z, plan.railTop + plan.laneHeight * 5 + 16 * z))
                 }
                 .environment(\.enlarge, z)
             }
-            .frame(minWidth: 820)
-            if bench.isCatalogueOpen {
-                Catalogue(bench: bench).frame(width: 304).transition(.move(edge: .trailing))
+            .frame(width: drawer.benchWidth)
+            if drawer.isShown {
+                Catalogue(bench: bench).frame(width: Drawer.width).transition(.move(edge: .trailing))
             }
         }
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(Color.bed)
         .ignoresSafeArea()
-        .animation(calm ? nil : .spring(duration: 0.38, bounce: 0.08), value: bench.isCatalogueOpen)
+        .onChange(of: bench.isCatalogueOpen) { _, open in drawer.slide(open: open) }
         .onReceive(DistributedNotificationCenter.default().publisher(for: .init("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"))) { _ in letters = KeyMap.letters() }
+    }
+}
+
+/// The catalogue is a drawer in the side of the machine: the window grows to make room, so the keys stay where they are.
+@MainActor @Observable final class Drawer {
+    static let width: CGFloat = 304
+    private(set) var isShown = false
+    /// Holds the bench still while the window changes size around it.
+    private(set) var benchWidth: CGFloat?
+    @ObservationIgnored private var didWiden = false
+    @ObservationIgnored private var narrow: CGFloat = 0
+    @ObservationIgnored private var turn = 0
+
+    func slide(open: Bool) {
+        guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue == "bench" }) else { isShown = open; return }
+        let isSliding = benchWidth != nil, calm = Comfort.isCalm
+        turn += 1
+        let mine = turn
+        var f = w.frame
+        if open {
+            if !isSliding { narrow = f.width }
+            let room = w.screen?.visibleFrame ?? f
+            f.size.width = narrow + Self.width
+            didWiden = !w.styleMask.contains(.fullScreen) && f.width <= room.width
+            w.contentMinSize.width = 820 + Self.width
+            guard didWiden else { benchWidth = nil; withAnimation(calm ? nil : .spring(duration: 0.38, bounce: 0.08)) { isShown = true }; return }
+            f.origin.x = max(room.minX, min(f.minX, room.maxX - f.width))
+            isShown = true
+        } else {
+            w.contentMinSize.width = 820
+            guard didWiden, !w.styleMask.contains(.fullScreen) else { benchWidth = nil; withAnimation(calm ? nil : .spring(duration: 0.38, bounce: 0.08)) { isShown = false }; return }
+            // The user may have resized the window since.
+            if !isSliding { narrow = max(820, f.width - Self.width) }
+            f.size.width = narrow
+        }
+        benchWidth = narrow
+        NSAnimationContext.runAnimationGroup { c in
+            c.duration = calm ? 0 : 0.3
+            c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
+            w.animator().setFrame(f, display: true)
+        } completionHandler: {
+            MainActor.assumeIsolated {
+                guard mine == self.turn else { return }
+                self.benchWidth = nil
+                self.isShown = open
+            }
+        }
     }
 }
 
@@ -39,12 +87,17 @@ struct BenchView: View {
 private struct Lettering: View {
     var plan: BenchLayout
     var letters: [String]
+    /// The key the nameplate is talking about.
+    var shown: Int?
     var body: some View {
         Canvas { g, _ in
             let size = max(11, plan.pitch * 0.148)
             for k in 0..<keyCount {
-                let c = plan.well(k)
-                g.draw(Text(letters[k]).font(.stamped(size)).foregroundStyle(Color.ink), at: CGPoint(x: c.x - plan.pitch * 0.415, y: c.y + plan.pitch * 0.355))
+                let c = plan.well(k), at = CGPoint(x: c.x - plan.pitch * 0.435, y: c.y + plan.pitch * 0.385), isShown = k == shown
+                if isShown { g.fill(Path(roundedRect: CGRect(x: at.x - size * 0.68, y: at.y - size * 0.68, width: size * 1.36, height: size * 1.36), cornerRadius: size * 0.32), with: .color(.ink)) }
+                // Commas and full stops would be specks at the size of a letter.
+                let isSpeck = letters[k].count == 1 && ",.;:'`\"-".contains(letters[k]), font = Font.stamped(isSpeck ? size * 1.7 : size)
+                g.draw(Text(letters[k]).font(font).foregroundStyle(isShown ? Color.bed : .ink), at: CGPoint(x: at.x, y: at.y - (isSpeck ? (letters[k] == ";" || letters[k] == ":" ? size * 0.12 : size * 0.42) : 0)))
             }
             for f in Family.allCases {
                 g.draw(Text(f.name).font(.stamped(min(24, max(12, plan.laneHeight * 0.52)))).foregroundStyle(Color.ink),
@@ -59,29 +112,30 @@ private struct Lettering: View {
 /// Says what you just hit and where it came from.
 struct Nameplate: View {
     @Bindable var bench: Bench
+    var letters: [String]
     var dragged: String?
     @Environment(\.enlarge) private var z
 
-    private struct Words: Equatable { var title: String; var line: String; var short: String?; var icon: Source?; var isProblem = false }
+    private struct Words: Equatable { var title: String; var line: String; var short: String?; var icon: Source?; var key: Int?; var isProblem = false }
 
     private var words: Words {
         let lib = bench.library
         if let dragged { return Words(title: dragged, line: "Let go to put it on the bench.") }
         if let name = bench.isStripping { return Words(title: name, line: "Opening it up to look for sounds.") }
-        if lib.phase == .looking { return Words(title: lib.passing?.name ?? "Opening up this Mac", line: lib.passing.map { "Looking inside \($0.source.name)" } ?? "Looking for the sounds inside your apps.", icon: lib.passing?.source) }
+        if lib.phase == .looking { return Words(title: lib.passing?.name ?? "Looking for sounds", line: lib.passing.map { "Looking inside \($0.source.name)" } ?? "Every app on this Mac is about to be asked for its noises.", icon: lib.passing?.source) }
         if let n = bench.notice { return Words(title: n.title, line: n.line, isProblem: n.isProblem) }
         if let held = bench.held { return Words(title: held.name, line: "Press the key it should live on, or Escape to put it back.", icon: held.source) }
         if let k = bench.shown, let p = bench.kit.parts[k] {
-            return Words(title: p.name, line: describe(p, key: k), icon: p.source)
+            return Words(title: p.name, line: describe(p, key: k), icon: p.source, key: k)
         }
-        if !bench.isReady { return Words(title: "Percussive Maintenance", line: "Getting the parts out.") }
+        if !bench.isReady { return Words(title: "Percussive Maintenance", line: "Getting the sounds out.") }
         return Words(title: "Press any key", line: "\(lib.count.formatted()) sounds were hiding in \(lib.shelves.count) places on this Mac. Forty of them are under your fingers.",
                      short: "Forty of \(lib.count.formatted()) hidden sounds are under your fingers.")
     }
 
     private func describe(_ p: Part, key: Int) -> String {
-        var s = "from \(p.source.name)"
-        if let r = bench.library.verdicts[p.path]?.resembles.first { s += ", sounds like: \(r)" }
+        var s = "From \(p.source.name)"
+        if let r = bench.library.verdicts[p.path]?.resembles.first { s += ", sounds like \(Plain.words(r))" }
         if let hz = Machinist.note(forKey: key), let made = bench.sound(key) {
             let played = Double(p.features.pitch) * made.ratio
             s += ", tuned to \(Self.note(played > 0 ? played : hz))"
@@ -103,6 +157,7 @@ struct Nameplate: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(w.title).font(.stamped(34 * z)).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.6)
+                    .accessibilityLabel(w.key.map { "\(letters[$0]): \(w.title)" } ?? w.title)
                 HStack(spacing: 5) {
                     if w.isProblem { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12 * z)).foregroundStyle(Color.ink) }
                     ViewThatFits(in: .horizontal) {
@@ -110,11 +165,19 @@ struct Nameplate: View {
                         Text(w.short ?? w.line).lineLimit(1).truncationMode(.tail)
                     }
                     .font(.system(size: 14 * z)).foregroundStyle(w.isProblem ? Color.ink : .inkSoft)
+                    // What can be done with it, and the shortcut that does it, while it is still under your finger.
+                    if let k = w.key, bench.isShownByHand {
+                        HStack(spacing: 14) {
+                            Button { bench.swap(k) } label: { HStack(spacing: 5) { Text("Swap").underline(true, color: .inkSoft.opacity(0.5)); Legend(text: "⇧ \(letters[k])") } }
+                                .help("Swap this sound for another like it")
+                            Button { bench.toggleKept(k) } label: { HStack(spacing: 5) { Text(bench.kit.kept.contains(k) ? "Kept" : "Keep").underline(true, color: .inkSoft.opacity(0.5)); Legend(text: "⌥ \(letters[k])") } }
+                                .help(bench.kit.kept.contains(k) ? "Let this sound go with the others again" : "Keep this sound when you ask for new ones")
+                        }
+                        .buttonStyle(LineButtonStyle()).fixedSize().padding(.leading, 10)
+                    }
                 }
             }
             .layoutPriority(1)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.updatesFrequently)
             Spacer(minLength: 20)
             Whereabouts(bench: bench)
         }
@@ -142,9 +205,9 @@ private struct Whereabouts: View {
                 .accessibilityValue(bench.scope.map { "Using only \($0.name)" } ?? "\(bench.library.count) sounds")
                 .padding(.trailing, -13 * z)
                 if bench.scope != nil {
-                    Button("Use everything again") { bench.use(only: nil) }.buttonStyle(LineButtonStyle())
+                    Button { bench.use(only: nil) } label: { Text("Use everything again").underline(true, color: .inkSoft.opacity(0.5)) }.buttonStyle(LineButtonStyle())
                 } else if let line = newcomerLine {
-                    Button(line) { bench.tryNewcomers() }.buttonStyle(LineButtonStyle()).help("Put the new sounds on the keys that suit them")
+                    Button { bench.tryNewcomers() } label: { Text(line).underline(true, color: .inkSoft.opacity(0.5)) }.buttonStyle(LineButtonStyle()).help("Put the new sounds on the keys that suit them")
                 }
             }
         }
@@ -161,45 +224,66 @@ private struct Whereabouts: View {
 struct LineButtonStyle: ButtonStyle {
     @Environment(\.enlarge) private var z
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft).underline(true, color: .inkSoft.opacity(0.5))
+        configuration.label.font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
             .opacity(configuration.isPressed ? 0.6 : 1).contentShape(Rectangle())
     }
 }
 
 private struct Controls: View {
+    var bench: Bench
+    var body: some View {
+        // Shortcut legends are the first thing to go when room is short.
+        ViewThatFits(in: .horizontal) {
+            ControlRow(bench: bench, compact: false)
+            ControlRow(bench: bench, compact: true)
+            ControlRow(bench: bench, compact: true, tight: true)
+        }
+        .disabled(!bench.isReady)
+        // Only the fade is animated; the words inside change at once.
+        .animation(.easeOut(duration: 0.3)) { $0.opacity(bench.isReady ? 1 : 0) }
+    }
+}
+
+private struct ControlRow: View {
     @Bindable var bench: Bench
     var compact: Bool
+    var tight = false
     @Environment(\.enlarge) private var z
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: tight ? 0 : 4) {
             Button { bench.toggleRunning() } label: {
-                HStack(spacing: 9) { Text(bench.isRunning ? "Stop" : "Start").frame(minWidth: 40 * z); Legend(text: "space", inverted: true) }
+                HStack(spacing: 9) { Text(bench.isRunning ? "Stop" : "Start").frame(minWidth: 40 * z); if !tight { Legend(text: "space", inverted: true) } }
             }
             .buttonStyle(PlateButtonStyle(filled: true)).padding(.trailing, 6)
-            Button { bench.newParts() } label: { HStack(spacing: 9) { Text("New parts"); if !compact { Legend(text: "return") } } }
-                .buttonStyle(PlateButtonStyle()).help("Swap every part you have not kept")
+            Button { bench.newParts() } label: { HStack(spacing: 9) { Text("New sounds"); if !compact { Legend(text: "return") } } }
+                .buttonStyle(PlateButtonStyle()).help("Change every sound you have not kept")
             Button { bench.newGroove() } label: { HStack(spacing: 9) { Text("New groove"); if !compact { Legend(text: "⇧ return") } } }
-                .buttonStyle(PlateButtonStyle()).help("Keep the parts, change what they play")
+                .buttonStyle(PlateButtonStyle()).help("Keep the sounds, change what they play")
             Button { bench.toggleRecording() } label: {
                 HStack(spacing: 9) {
-                    Image(systemName: bench.isRecording ? "record.circle.fill" : "record.circle").font(.system(size: 15 * z, weight: .medium))
+                    if !tight { Image(systemName: bench.isRecording ? "record.circle.fill" : "record.circle").font(.system(size: 15 * z, weight: .medium)) }
                     Text(bench.isRecording ? "Recording" : "Record")
                     if !compact { Legend(text: "⌘R") }
                 }
             }
             .buttonStyle(PlateButtonStyle(tint: bench.isRecording ? .record : .ink))
-            .help("Write what you play into the rail").accessibilityAddTraits(bench.isRecording ? .isSelected : [])
-            Spacer(minLength: 8)
-            Text(bench.groove.name).font(.stamped(16 * z)).foregroundStyle(Color.ink).lineLimit(1).padding(.trailing, 8)
-                .accessibilityLabel("Groove: \(bench.groove.name)")
+            .help("Write what you play into the rail below").accessibilityAddTraits(bench.isRecording ? .isSelected : [])
+            PlateMenu(help: "Save, share or export") {
+                Button("Save Work Order…") { Panels.save(bench) }
+                Button("Share Work Order…") { Panels.share(bench) }
+                Divider()
+                Button("Export Audio…") { Panels.export(bench) }.disabled(bench.groove.isEmpty)
+            } label: { Image(systemName: "square.and.arrow.up").font(.system(size: 15 * z, weight: .medium)).padding(.horizontal, 10 * z).frame(height: 36 * z) }
+            Spacer(minLength: 4)
+            PlateMenu(help: "Choose a kind of groove", spoken: "Groove: \(bench.groove.name)") {
+                ForEach(Groove.styleNames, id: \.self) { n in Button(n) { bench.newGroove(style: n) } }
+            } label: { Dial(text: bench.groove.name, label: "Groove", isMenu: true) }
             DragNumber(label: "Tempo", text: "\(Int(bench.groove.tempo))", help: "Drag up or down, or use the up and down arrow keys",
-                       value: bench.groove.tempo, perPoint: 0.4, step: 1, set: bench.setTempo)
+                       value: bench.groove.tempo, perPoint: 0.4, step: 1, range: Groove.tempoRange, set: bench.setTempo)
             DragNumber(label: "Swing", text: "\(Int((bench.groove.swing * 100).rounded()))%", help: "Drag up or down, or use the left and right arrow keys",
-                       value: bench.groove.swing, perPoint: 0.006, step: 0.05, set: bench.setSwing).padding(.trailing, -8)
+                       value: bench.groove.swing, perPoint: 0.006, step: 0.05, range: 0...1, set: bench.setSwing).padding(.trailing, -8)
         }
-        .disabled(!bench.isReady)
-        .opacity(bench.isReady ? 1 : 0)
-        .animation(.easeOut(duration: 0.3), value: bench.isReady)
+        .lineLimit(1)
     }
 }
 
@@ -212,7 +296,7 @@ struct SourceIcon: View {
             if source.isApp, IconCache.hasIcon(source.path) { Image(nsImage: IconCache.icon(source.path)).resizable() } else {
                 // Proportions of the Mac icon grid: the plate fills 412 of 512 points.
                 RoundedRectangle(cornerRadius: size * 0.18, style: .continuous).fill(Color.ink)
-                    .overlay { Image(systemName: "gearshape.2.fill").font(.system(size: size * 0.36, weight: .medium)).foregroundStyle(Color.bed) }
+                    .overlay { Image(systemName: Plain.glyph(for: source)).font(.system(size: size * 0.36, weight: .medium)).foregroundStyle(Color.bed) }
                     .padding(size * 0.098)
             }
         }

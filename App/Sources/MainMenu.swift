@@ -89,7 +89,7 @@ final class FreshMenu: NSMenu, NSMenuDelegate {
             BlockItem("Start", refresh: titled { bench.isRunning ? "Stop" : "Start" }) { bench.toggleRunning() },
             BlockItem("Record", "r", refresh: titled { bench.isRecording ? "Stop Recording" : "Record" }) { bench.toggleRecording() },
             BlockItem("Silence", ".", refresh: ready()) { bench.hush() }, line(),
-            BlockItem("New Parts", "n", refresh: ready()) { bench.newParts() },
+            BlockItem("New Sounds", "n", refresh: ready()) { bench.newParts() },
             BlockItem("New Groove", "N", .command, refresh: ready()) { bench.newGroove() },
             // While typing, ⌘⌫ belongs to the text.
             BlockItem("Clear Groove", "\u{8}", refresh: ready { !bench.groove.isEmpty && typing() == nil }) { bench.clearGroove() }, line(),

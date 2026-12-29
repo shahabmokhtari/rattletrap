@@ -46,13 +46,14 @@ struct Catalogue: View {
             let found = hits
             if query.isEmpty { shelves } else if found.isEmpty { nothing } else { results(found) }
 
-            Text(bench.held == nil ? "Pick a sound to hear all of it." : "Now press the key it should live on.")
-                .font(.system(size: 12)).foregroundStyle(Color.inkSoft)
+            Text("Pick a sound to hear it, then press the key it should live on. Drop an app here to use only its sounds.")
+                .font(.system(size: 12)).lineSpacing(2).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Color.drawer)
         .overlay(alignment: .leading) { Rectangle().fill(.black.opacity(0.18)).frame(width: 1) }
+        .dropDestination(for: URL.self) { urls, _ in bench.take(urls, at: nil); return !urls.isEmpty }
         .onAppear { isSearching = true }
         .onChange(of: bench.searches) { isSearching = true }
         .onDisappear { bench.held = nil }
@@ -99,10 +100,22 @@ struct Catalogue: View {
         .padding(16).frame(maxHeight: .infinity, alignment: .top)
     }
 
+    /// Why a sound turned up, when its name does not say.
+    private func reason(_ p: Part) -> String? {
+        let words = query.lowercased().split(separator: " ")
+        guard !words.isEmpty, let r = bench.library.verdicts[p.path]?.resembles else { return nil }
+        let app = "\(p.name) \(p.source.name)".lowercased()
+        guard !words.allSatisfy({ app.contains($0) }), let hit = r.first(where: { l in words.contains { l.contains($0) } }) else { return nil }
+        return "Sounds like \(Plain.words(hit))"
+    }
+
     private func row(_ p: Part, showsSource: Bool) -> some View {
         HStack(spacing: 8) {
             if showsSource { SourceIcon(source: p.source, size: 18) }
-            Text(p.name).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(p.name).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
+                if let why = reason(p) { Text(why).font(.system(size: 11)).foregroundStyle(Color.inkSoft).lineLimit(1) }
+            }
             Spacer(minLength: 6)
             Text(p.features.duration < 0.995 ? "\(Int(p.features.duration * 1000)) ms" : String(format: "%.1f s", p.features.duration))
                 .font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.inkSoft)
@@ -131,7 +144,7 @@ private struct ShelfRow: View {
             if isOver || active {
                 Button(active ? "In use" : "Play only this") { bench.use(only: active ? nil : shelf.source) }
                     .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.ink)
-                    .help(active ? "Go back to everything" : "Build all forty parts from \(shelf.source.name)")
+                    .help(active ? "Go back to everything" : "Fill the bench with sounds from \(shelf.source.name)")
             }
             Text("\(shelf.parts.count)").font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.inkSoft)
         }

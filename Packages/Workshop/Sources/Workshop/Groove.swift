@@ -63,7 +63,7 @@ public struct Groove: Codable, Sendable, Equatable {
     }
 
     private static let styles: [Style] = [
-        Style(name: "Idling", tempo: 84...94, swing: 0.45...0.7,
+        Style(name: "Hand crank", tempo: 84...94, swing: 0.45...0.7,
               thud: "9000003090500020", snap: "0000900100009003", tick: "9292929392929395", bass: "9002003050300200", tones: 0.36),
         Style(name: "Drop forge", tempo: 120...127, swing: 0...0.12,
               thud: "9000900090009001", snap: "0000900000009002", tick: "2090209120902093", bass: "0090009100900293", tones: 0.42),
@@ -77,9 +77,12 @@ public struct Groove: Codable, Sendable, Equatable {
               thud: "9001009000901000", snap: "0009000900090090", tick: "9393939393939393", bass: "9009009000900900", tones: 0.46),
     ]
 
-    public static func generate(seed: UInt64) -> Groove {
+    public static let styleNames = styles.map(\.name)
+
+    /// A new groove, in the given style or any.
+    public static func generate(seed: UInt64, style: String? = nil) -> Groove {
         var r = SeededRNG(seed)
-        let s = styles[Int(r.next() % UInt64(styles.count))]
+        let any = styles[Int(r.next() % UInt64(styles.count))], s = styles.first { $0.name == style } ?? any
         var g = Groove(name: s.name,
                        tempo: (s.tempo.lowerBound + Double(r.unit()) * (s.tempo.upperBound - s.tempo.lowerBound)).rounded(),
                        swing: s.swing.lowerBound + Double(r.unit()) * (s.swing.upperBound - s.swing.lowerBound))

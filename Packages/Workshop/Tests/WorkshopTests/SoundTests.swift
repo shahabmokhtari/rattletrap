@@ -77,6 +77,15 @@ import Testing
         for s in [a, b] { #expect(s.map(abs).max()! <= 0.93); #expect(abs(s.first!) < 0.01); #expect(abs(s.last!) < 0.01) }
     }
 
+    @Test func offsetInARecordingDoesNotReachTheSpeakers() throws {
+        let d = try TempDir(); defer { d.remove() }
+        let p = try d.part("offset", tone(110, seconds: 0.6).map { $0 * 0.6 + 0.2 })
+        for key in [2, 12, 22, 32, 37] {
+            let x = try #require(Machinist.machine(p, forKey: key)).samples
+            #expect(abs(x.reduce(0, +) / Float(x.count)) < 0.012, "key \(key)")
+        }
+    }
+
     @Test func camShowsTheSound() throws {
         let cam = Cam.cut(from: tone(100, seconds: 0.5, decay: 12))
         #expect(cam.radius.count == Cam.steps)

@@ -4,7 +4,7 @@ using namespace metal;
 // Mirrors `BedRenderer.Uniforms` and `BedRenderer.Instance`.
 struct Uniforms { float2 size; float scale; float dark; float2 light; float contrast; float pad; };
 struct Instance {
-    float2 pos; float radius; float kind;   // kind: 0 well, 1 hole, 2 peg, 3 cam
+    float2 pos; float radius; float kind;   // kind: 0 well, 1 hole, 2 peg, 3 cam, 4 playhead
     float4 color;
     float rot; float lift; float wobble; float slice;
     float4 grooves;                         // low, mid, high, flash
@@ -79,16 +79,30 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
             float th = atan2(p.y, p.x);
             o.rgb = mix(o.rgb, float3(0.06) + 0.30 * pow(abs(cos(th + 0.98)), 14.0), s);
         }
-        if (n.kind > 0.5 && n.grooves.w > 0) o.rgb += inside * n.grooves.w * (dark ? 0.16 : 0.34);   // playhead passing an empty hole
+        if (n.kind < 0.5 && n.grooves.w > 0)     // the rim of a struck well, or of one waiting for a part
+            o.rgb = mix(o.rgb, float3(0.93), smoothstep(0.030 + aa, 0.030 - aa, abs(r - 0.955)) * n.grooves.w);
         if (n.kept > 0) {
-            // A brass collar holds a kept part; around a hole, the same ring is the keyboard's place on the rail.
-            bool well = n.kind < 0.5;
-            float mid = well ? 1.035 : 1.10, wide = well ? 0.028 : 0.085;
-            float ring = smoothstep(wide + aa, wide - aa, abs(r - mid)) * n.kept;
-            float3 brass = float3(0.80, 0.50, 0.12) * (0.50 + 0.9 * pow(abs(cos(atan2(p.y, p.x) + 0.98)), 9.0));
-            o = mix(o, float4(well ? brass : float3(dark ? 0.86 : 0.010), 1), ring);
+            // A collar with three lugs clamps a kept part; around a hole, a plain ring is the keyboard's place on the rail.
+            float3 ink = float3(dark ? 0.80 : 0.012);
+            float mid = n.kind < 0.5 ? 1.035 : 1.10, wide = n.kind < 0.5 ? 0.030 : 0.085;
+            float ring = smoothstep(wide + aa, wide - aa, abs(r - mid));
+            if (n.kind < 0.5) for (int k = 0; k < 3; k++) {
+                float a = 1.5708 + 2.0944 * k;                 // one straight down, two above
+                float2 along = float2(cos(a), sin(a));
+                float2 q = float2(dot(p, along) - 0.985, dot(p, float2(-along.y, along.x)));
+                float2 box = abs(q) - float2(0.075, 0.080);
+                float lug = length(max(box, 0.0)) + min(max(box.x, box.y), 0.0) - 0.018;
+                ring = max(ring, smoothstep(aa, -aa, lug));
+            }
+            o = mix(o, float4(ink, 1), ring * n.kept);
         }
         return o * n.alpha;
+    }
+
+    if (n.kind > 3.5) {                      // playhead: a thin bar, end to end across the lanes
+        float2 at = float2(abs(p.x) * n.radius, (abs(p.y) - 1) * n.radius);
+        float half_ = 1.25 + 0.75 * n.grooves.w, d = length(max(float2(at.x, at.y + half_), 0.0)) - half_;
+        return float4(float3(dark ? 0.80 : 0.012), 1) * smoothstep(0.5, -0.5, d * u.scale) ;
     }
 
     float th = atan2(p.y, p.x);
@@ -101,7 +115,7 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
         float wedge = pow(abs(cos(th + 0.98 + n.wobble)), 9.0);
         float3 c = n.color.rgb * mix(0.52 + 0.85 * wedge, 0.38 + 1.15 * max(0.0, side), chamfer);
         c += float3(1) * (0.09 * wedge * (1 - chamfer) + 0.32 * pow(max(0.0, side), 3.0) * chamfer);
-        c = mix(c, c * 1.5 + 0.12, n.grooves.w);
+        c = mix(c, c * 1.7 + 0.26, n.grooves.w);
         c = mix(c, c + 0.10, n.hover);
         return mix(o, float4(c, 1), a) * n.alpha;
     }
@@ -143,10 +157,9 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
     float bore = 0.125 * zoom;
     float3 lipLit = n.color.rgb * (0.3 + 0.9 * max(0.0, -side)) + 0.22 * pow(max(0.0, -side), 3.0);
     c = mix(c, lipLit, smoothstep(bore + 0.036, bore + 0.018, r));
-    // The screw turns with the part; its slot is the index mark. A kept part is held by a gold one.
+    // The screw turns with the part; its slot is the index mark.
     float2 q = float2(p.x * turn.x + p.y * turn.y, -p.x * turn.y + p.y * turn.x);
-    float3 metal = mix(float3(1), float3(1.0, 0.62, 0.12), n.kept);
-    float3 screw = metal * (mix(0.055, 0.30, n.kept) + 0.36 * pow(abs(cos(th + 0.98)), 14.0));
+    float3 screw = float3(1) * (0.055 + 0.36 * pow(abs(cos(th + 0.98)), 14.0));
     screw *= 1 - 0.92 * smoothstep(0.022, 0.012, abs(q.x));
     screw = mix(float3(0.004), screw, smoothstep(bore - 0.010, bore - 0.028, r));
     c = mix(c, screw, smoothstep(aa, -aa, r - bore));

@@ -77,6 +77,9 @@ public enum Machinist {
         let start = min(raw.count - 1, max(0, Int(f.onset * rawRate) - Int(rawRate * 0.0005)))
         let stop = min(raw.count, start + max(48, Int((f.hit + 0.004) * rawRate)))
         var x = Array(raw[start..<stop])
+        // Some recordings sit beside zero. On a loud bass note that would push the speaker, not play it.
+        let offset = x.reduce(0, +) / Float(max(x.count, 1))
+        for i in x.indices { x[i] -= offset }
 
         var ratio = 1.0
         if let note = note(forKey: key), f.pitch > 0 {
@@ -94,8 +97,8 @@ public enum Machinist {
         x = AudioIO.resample(x, ratio: ratio * rawRate / rate)
 
         switch family {
-        case .thuds: lowpass(&x, 2600 + 900 * Float(key - family.keyRange.lowerBound)); fade(&x, seconds: 0.45, tail: 0.18)
-        case .bass: lowpass(&x, 1100); fade(&x, seconds: 0.7, tail: 0.25)
+        case .thuds: highpass(&x, 28); lowpass(&x, 2600 + 900 * Float(key - family.keyRange.lowerBound)); fade(&x, seconds: 0.45, tail: 0.18)
+        case .bass: highpass(&x, 28); lowpass(&x, 1100); fade(&x, seconds: 0.7, tail: 0.25)
         case .ticks: highpass(&x, 1800); fade(&x, seconds: 0.22, tail: 0.08)
         case .snaps: highpass(&x, 140); fade(&x, seconds: 0.5, tail: 0.16)
         case .tones: highpass(&x, 90); fade(&x, seconds: 1.8, tail: 0.5)

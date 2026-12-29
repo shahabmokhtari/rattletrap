@@ -72,7 +72,9 @@ extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemain
         w.isRestorable = false
         w.backgroundColor = NSColor(Color.bed)
         // A controller, not a bare hosting view: with the latter the Metal layer never reaches the screen.
-        w.contentViewController = NSHostingController(rootView: view)
+        let host = NSHostingController(rootView: view)
+        host.sizingOptions = []   // the window decides its size
+        w.contentViewController = host
         return w
     }
 
@@ -80,7 +82,7 @@ extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemain
         if notes == nil {
             let w = Self.plate(ServiceNotes(), title: "Service Notes", id: "notes", style: [])
             w.isMovableByWindowBackground = true
-            w.setContentSize(w.contentView!.fittingSize)
+            w.setContentSize(NSHostingView(rootView: ServiceNotes()).fittingSize)
             w.center()
             notes = w
         }
@@ -101,12 +103,12 @@ extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemain
 /// Everything the keyboard does, on one sheet.
 struct ServiceNotes: View {
     private let keys: [(String, String)] = [
-        ("Any letter or number", "Hit that part"),
+        ("Any letter or number", "Hit that sound"),
         ("Space", "Start or stop the machine"),
-        ("Return", "New parts, except the ones you keep"),
-        ("Shift Return", "New groove, same parts"),
-        ("Shift and a key", "Swap that part for another like it"),
-        ("Option and a key", "Keep that part, or release it"),
+        ("Return", "New sounds, except the ones you keep"),
+        ("Shift Return", "New groove, same sounds"),
+        ("Shift and a key", "Swap that sound for another like it"),
+        ("Option and a key", "Keep that sound, or release it"),
         ("Up, Down", "Tempo. With Shift, by ten"),
         ("Left, Right", "Swing"),
         ("Tab", "Go to the rail and type pegs into it"),
@@ -116,7 +118,7 @@ struct ServiceNotes: View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Service notes").font(.stamped(30))
-                Text("Every part is a sound that was already on this Mac, inside an app or the system. Its outline is the sound: one turn from the top is one play, and the edge is how loud it is.")
+                Text("Every disc is a sound that was already on this Mac, inside an app or the system. Its outline is the sound: one turn from the top is one play, and the edge is how loud it is.")
                     .font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
             }
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 20, verticalSpacing: 9) {

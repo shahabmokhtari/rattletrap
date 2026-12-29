@@ -26,6 +26,7 @@
 		DDFCC5591BDA23D9F862013C /* PercussiveMaintenanceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AD78A9FF96D636DF5AB42D0 /* PercussiveMaintenanceApp.swift */; };
 		DEBA1B12597D14C2C45827CD /* BenchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 618CE631D970ADC01A6F7F16 /* BenchTests.swift */; };
 		EBD929865B39E7C11269B189 /* Harness.swift in Sources */ = {isa = PBXBuildFile; fileRef = E730FF4550298F6E7B46C0BC /* Harness.swift */; };
+		ED8CF7CD33721250C422918B /* Plain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15544E3CFDFE74C2D883917F /* Plain.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -40,6 +41,7 @@
 
 /* Begin PBXFileReference section */
 		112CA794064DC6D97FCEB9ED /* Bench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bench.swift; sourceTree = "<group>"; };
+		15544E3CFDFE74C2D883917F /* Plain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Plain.swift; sourceTree = "<group>"; };
 		1B0C8288297669855D979F19 /* Style.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Style.swift; sourceTree = "<group>"; };
 		2EDB129737060BF4958D62C6 /* StageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageView.swift; sourceTree = "<group>"; };
 		3114E99EF2D673B2C2B995AB /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
@@ -139,6 +141,7 @@
 				5ABD7BA98AD7ACF3838463BD /* MainMenu.swift */,
 				E3CA85655D8A38810F00C0E7 /* Panels.swift */,
 				3AD78A9FF96D636DF5AB42D0 /* PercussiveMaintenanceApp.swift */,
+				15544E3CFDFE74C2D883917F /* Plain.swift */,
 				D7A0D407F939DCB1F72A3D7C /* StageState.swift */,
 				2EDB129737060BF4958D62C6 /* StageView.swift */,
 				1B0C8288297669855D979F19 /* Style.swift */,
@@ -266,6 +269,7 @@
 				AF86EA949A6CEE724342B355 /* MainMenu.swift in Sources */,
 				C165ECFF3E0CBA733B65C85E /* Panels.swift in Sources */,
 				DDFCC5591BDA23D9F862013C /* PercussiveMaintenanceApp.swift in Sources */,
+				ED8CF7CD33721250C422918B /* Plain.swift in Sources */,
 				2B42F8F698948AEA97BCF264 /* StageState.swift in Sources */,
 				5DD22BFF6D345FB4A87F6038 /* StageView.swift in Sources */,
 				46EF648047DABE0986B27C20 /* Style.swift in Sources */,

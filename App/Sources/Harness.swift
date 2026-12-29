@@ -59,7 +59,7 @@ import Workshop
         case "ready": while !bench.isReady || bench.library.phase != .ready { try? await Task.sleep(for: .milliseconds(20)) }
         case "size": w.setContentSize(NSSize(width: Double(a[1])!, height: Double(a[2])!))
         case "look": NSApp.appearance = NSAppearance(named: a[1] == "dark" ? .darkAqua : .aqua)
-        case "shot": shot(a[1], a.count > 2 ? NSApp.windows.first { $0.title.contains(a[2]) } ?? w : w)
+        case "shot": shot(a[1], a.count > 2 ? (a[2] == "panel" ? w.attachedSheet ?? NSApp.windows.last { $0.isVisible && $0 != w } : NSApp.windows.first { $0.title.contains(a[2]) }) ?? w : w)
         case "burst":   // burst name count intervalMs
             for i in 0..<Int(a[2])! { shot(String(format: "%@-%02d", a[1], i), w); try? await Task.sleep(for: .milliseconds(Int(a[3])!)) }
         case "key": key(a[1], a.dropFirst(2).map { $0 })
@@ -92,7 +92,7 @@ import Workshop
         case "state": state()
         case "contextmenu":
             if let v = stage, let m = v.menu(for: event(.rightMouseDown, v.convert(v.plan.well(Int(a[1])!), to: nil))!) { log("context: " + m.items.map(\.title).joined(separator: " | ")) }
-        case "ax": ax()
+        case "ax": await ax()
         case "fps": await fps(Double(a[1])!)
         case "fullscreen": w.toggleFullScreen(nil)
         case "sleep": NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
@@ -112,20 +112,25 @@ import Workshop
         log(String(format: "fps %.1f", Double(v.framesDrawn - n) / (AudioEngine.now - t)))
     }
 
-    private static func ax() {
-        var n = 0, unnamed: [String] = []
+    /// What an assistive app would be told. Saying one is present makes SwiftUI build its tree.
+    private static func ax() async {
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
+        try? await Task.sleep(for: .milliseconds(400))
+        var n = 0
         func walk(_ e: Any, _ d: Int) {
-            guard d < 40, let x = e as? any NSAccessibilityProtocol else { return }
-            let role = x.accessibilityRole()?.rawValue ?? "", label = x.accessibilityLabel() ?? x.accessibilityTitle() ?? ""
-            if ["AXButton", "AXCheckBox", "AXTextField", "AXSlider"].contains(role) {
-                n += 1
-                if label.isEmpty { unnamed.append(role) }
-                if role != "AXCheckBox", n < 90 { log("ax \(role) '\(label)' \(x.accessibilityFrame().integral)") }
+            guard d < 40, n < 700, let o = e as? NSObject else { return }
+            n += 1
+            func get(_ a: NSAccessibility.Attribute, _ k: String) -> String {
+                let v = o.responds(to: Selector(k)) ? o.value(forKey: k) : o.accessibilityAttributeNames().contains(a) ? o.accessibilityAttributeValue(a) : nil
+                return v.map { "\($0)" } ?? ""
             }
-            for c in x.accessibilityChildren() ?? [] { walk(c, d + 1) }
+            let role = get(.role, "accessibilityRole"), label = [get(.title, "accessibilityTitle"), get(.description, "accessibilityLabel")].filter { !$0.isEmpty }.joined(separator: " / ")
+            log("ax " + String(repeating: " ", count: d) + "\(role) '\(label)' \(get(.value, "accessibilityValue").prefix(60)) <\(type(of: o))>")
+            let kids = o.responds(to: Selector(("accessibilityChildren"))) ? o.value(forKey: "accessibilityChildren") : o.accessibilityAttributeValue(.children)
+            for c in kids as? [Any] ?? [] { walk(c, d + 1) }
         }
         walk(window!, 0)
-        log("ax controls=\(n) unnamed=\(unnamed)")
     }
 
     private static func menu(_ path: [String]) {

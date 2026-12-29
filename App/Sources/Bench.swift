@@ -39,7 +39,9 @@ import Workshop
     /// Counts requests to search, so that the field can take the caret each time.
     private(set) var searches = 0
     /// A sound picked in the catalogue, waiting for a key.
-    var held: Part?
+    var held: Part? { didSet { stage.isPlacing = held != nil } }
+    /// Whether the user chose what the nameplate shows, or the machine did by playing it.
+    private(set) var isShownByHand = false
 
     var kit: Kit { state.kit }
     var groove: Groove { state.groove }
@@ -140,7 +142,7 @@ import Workshop
         audio.wake()
         audio.mixer.strike(key, velocity: velocity, record: isRecording && isRunning)
         lastHand = AudioEngine.now
-        shown = key
+        shown = key; isShownByHand = true
         if notice?.isProblem == false { say(nil, for: nil) }
         if !hasPlayed { hasPlayed = true }
         keepTime()
@@ -181,7 +183,7 @@ import Workshop
     func show(_ key: Int?) {
         guard let key, kit.parts[key] != nil else { return }
         lastHand = AudioEngine.now
-        shown = key
+        shown = key; isShownByHand = true
     }
 
     func audition(_ part: Part) {
@@ -214,17 +216,17 @@ import Workshop
                 guard self.scope == scope, self.kit.kept == kept else { wantsMore = self.scope == scope; continue }
                 var next = state; next.kit = kit
                 let old = commit(next)
-                registerUndo(from: old, named: "New Parts")
+                registerUndo(from: old, named: "New Sounds")
                 await fit(next, over: old, style: .swap)
             } while wantsMore
             isBuilding = false
         }
     }
 
-    func newGroove() {
+    func newGroove(style: String? = nil) {
         guard isReady else { return }
         var next = state
-        repeat { next.groove = .generate(seed: .random(in: 0 ... .max)) } while next.groove.name == groove.name
+        repeat { next.groove = .generate(seed: .random(in: 0 ... .max), style: style) } while style == nil && next.groove.name == groove.name
         change(to: next, named: "New Groove", style: .none)
     }
 
@@ -252,7 +254,7 @@ import Workshop
         let keep = !next.kit.kept.contains(key)
         if keep { next.kit.kept.insert(key) } else { next.kit.kept.remove(key) }
         change(to: next, named: keep ? "Keep Part" : "Release Part", style: .none)
-        shown = key; lastHand = AudioEngine.now
+        shown = key; isShownByHand = true; lastHand = AudioEngine.now
     }
 
     func setPeg(_ peg: Peg?, lane: Int, step: Int) {
@@ -272,7 +274,7 @@ import Workshop
     }
 
     private func strikeQuietly(_ key: Int) {
-        audio.wake(); audio.mixer.strike(key, velocity: 0.8); shown = key; lastHand = AudioEngine.now; keepTime()
+        audio.wake(); audio.mixer.strike(key, velocity: 0.8); shown = key; isShownByHand = true; lastHand = AudioEngine.now; keepTime()
     }
 
     func setTempo(_ t: Double) { feel("Change Tempo") { $0.tempo = min(Groove.tempoRange.upperBound, max(Groove.tempoRange.lowerBound, t.rounded())) } }
@@ -292,7 +294,7 @@ import Workshop
         held = nil
         Task {
             
-            let kit = await buildKit(scope: source, seed: .random(in: 0 ... .max), keeping: nil)
+            let kit = await buildKit(scope: source, seed: .random(in: 0 ... .max), keeping: self.kit)
             guard !kit.isEmpty else { return }
             var next = state; next.kit = kit; next.scope = source
             change(to: next, named: source.map { "Use Only \($0.name)" } ?? "Use Everything", style: .firstDrop)
@@ -360,8 +362,8 @@ import Workshop
                 change(to: State(kit: r.kit, groove: order.groove, scope: r.replaced == 0 ? source : nil), named: "Open Work Order", style: .firstDrop)
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 let name = url.deletingPathExtension().lastPathComponent
-                say(.plain(name, r.replaced == 0 ? "All forty parts were on this Mac."
-                           : "\(r.matched) of its parts were on this Mac. \(r.replaced) were replaced by the nearest thing."), for: 8)
+                say(.plain(name, r.replaced == 0 ? "All of its sounds were on this Mac."
+                           : "\(r.matched) of its sounds were on this Mac. \(r.replaced) were replaced by the nearest thing."), for: 8)
             } catch let e as WorkOrder.Failure {
                 say(.problem(url.lastPathComponent, [e.errorDescription, e.recoverySuggestion].compactMap { $0 }.joined(separator: " ")), for: 9)
             } catch {
@@ -537,7 +539,7 @@ import Workshop
                 lastSound = max(lastSound, e.time + (sound(e.key)?.seconds ?? 0))
                 if e.recorded { recorded(e) }
                 // While the machine plays by itself, the nameplate names one part per beat.
-                if !e.byHand, e.step % 4 == 0, AudioEngine.now - lastHand > 2.5, Family.of(key: e.key) != .ticks, Family.of(key: e.key) != .thuds { shown = e.key }
+                if !e.byHand, e.step % 4 == 0, AudioEngine.now - lastHand > 2.5, Family.of(key: e.key) != .ticks, Family.of(key: e.key) != .thuds { shown = e.key; isShownByHand = false }
             }
         }
         audio.sleepIfIdle(playing: isRunning || AudioEngine.now < lastSound + 1)

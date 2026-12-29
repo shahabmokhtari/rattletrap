@@ -11,7 +11,7 @@ import Workshop
     static func open(_ b: Bench) {
         let p = NSOpenPanel()
         p.allowedContentTypes = [.workOrder]
-        p.message = "Choose a work order. Parts this Mac does not have are replaced by the nearest it does."
+        p.message = "Choose a work order. Sounds this Mac does not have are replaced by the nearest it does."
         show(p) { if $0 == .OK, let u = p.url { b.openWorkOrder(u) } }
     }
     static func strip(_ b: Bench) {
@@ -27,7 +27,7 @@ import Workshop
         let p = NSSavePanel()
         p.allowedContentTypes = [.workOrder]
         p.nameFieldStringValue = b.groove.name
-        p.message = "A work order holds the groove and a description of each part, never the audio."
+        p.message = "A work order holds the groove and a description of each sound, never the audio."
         show(p) { if $0 == .OK, let u = p.url { b.save(to: u) } }
     }
     static func share(_ b: Bench) {

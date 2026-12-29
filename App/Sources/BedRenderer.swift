@@ -108,6 +108,16 @@ import Workshop
         stage.pendingBakes = []
     }
 
+    /// The bar that travels along the rail, one notch per step, like an escapement.
+    private func playhead(at t: Double, calm: Bool) -> Instance? {
+        let s = stage.playhead
+        guard s >= 0 else { return nil }
+        let dt = Float(t - stage.stepAt[s]), here = Float(layout.hole(0, s).x), before = s > 0 ? Float(layout.hole(0, s - 1).x) : here
+        let go = dt <= 0 ? 0 : calm ? 1 : 1 - exp(-dt * 42) * cos(dt * 34)
+        let top = Float(layout.railTop), tall = Float(layout.laneHeight) * 5
+        return Instance(pos: SIMD2(before + (here - before) * go, top + tall / 2), radius: tall / 2, kind: 4, color: .zero, grooves: SIMD4(0, 0, 0, dt > 0 ? exp(-dt * 8) : 0))
+    }
+
     private func build(at t: Double) -> [Instance] {
         var out: [Instance] = []
         out.reserveCapacity(Self.maxInstances)
@@ -115,15 +125,28 @@ import Workshop
         func v(_ p: CGPoint) -> SIMD2<Float> { SIMD2(Float(p.x), Float(p.y)) }
         let R = Float(layout.wellRadius), r = Float(layout.holeRadius)
 
-        for k in 0..<keyCount { out.append(Instance(pos: v(layout.well(k)), radius: R, kind: 0, color: .zero, hover: stage.hover == .well(k) ? 1 : 0, kept: stage.parts[k].kept ? 1 : 0)) }
+        for k in 0..<keyCount {
+            // The rim lights when the key is struck, and stays lit while a sound is waiting for a key.
+            let p = stage.parts[k], dt = Float(t - p.struckAt)
+            let struck = dt >= 0 && dt < 3 ? (0.4 + 0.6 * p.strength) * exp(-max(0, dt - 0.14) * 7) : 0
+            let rim = stage.isPlacing ? (stage.hover == .well(k) ? 1 : 0.55) : struck
+            out.append(Instance(pos: v(layout.well(k)), radius: R, kind: 0, color: .zero, grooves: SIMD4(0, 0, 0, rim), hover: stage.hover == .well(k) ? 1 : 0, kept: p.kept ? 1 : 0))
+        }
         for l in 0..<5 {
             for s in 0..<Groove.steps {
-                let pos = v(layout.hole(l, s)), since = Float(t - stage.pegSince[l][s])
-                let passing = t >= stage.stepAt[s] ? exp(-Float(t - stage.stepAt[s]) * 9) : 0
+                let pos = v(layout.hole(l, s))
                 let isCursor = showsFocus && stage.cursor.map { $0.lane == l && $0.step == s } ?? false
                 let hover: Float = stage.hover == .hole(lane: l, step: s) ? 1 : 0
-                out.append(Instance(pos: pos, radius: r, kind: 1, color: .zero, grooves: SIMD4(0, 0, 0, stage.pegs[l][s] == nil ? passing : 0), hover: hover, kept: isCursor ? 1 : 0))
+                out.append(Instance(pos: pos, radius: r, kind: 1, color: .zero, hover: hover, kept: isCursor ? 1 : 0))
+                if hover > 0, stage.pegs[l][s] == nil { out.append(Instance(pos: pos, radius: r, kind: 2, color: Self.colors[l], alpha: 0.45, zoom: 0.95)) }
+            }
+        }
+        if let bar = playhead(at: t, calm: calm) { out.append(bar) }
+        for l in 0..<5 {
+            for s in 0..<Groove.steps {
                 guard let peg = stage.pegs[l][s] else { continue }
+                let pos = v(layout.hole(l, s)), since = Float(t - stage.pegSince[l][s])
+                let hover: Float = stage.hover == .hole(lane: l, step: s) ? 1 : 0
                 let hit = t >= stage.pegStruckAt[l][s] ? Float(t - stage.pegStruckAt[l][s]) : 10
                 let grow = calm ? 1 : 1 - exp(-since * 26) * cos(since * 34)
                 let bounce = calm ? 0 : exp(-hit * 13) * abs(sin(hit * 21))
@@ -131,7 +154,7 @@ import Workshop
                 let size = 0.66 + 0.34 * peg.velocity
                 out.append(Instance(pos: pos - SIMD2(0, bounce * r * 0.55), radius: r, kind: 2, color: Self.colors[l], lift: bounce,
                                     wobble: calm ? 0 : exp(-hit * 6) * sin(hit * 40) * 0.5,
-                                    grooves: SIMD4(0, 0, 0, exp(-hit * 10)), zoom: max(0.01, grow) * size, hover: hover * 0.6))
+                                    grooves: SIMD4(0, 0, 0, exp(-hit * 7)), zoom: max(0.01, grow) * size, hover: hover * 0.6))
             }
         }
         for k in 0..<keyCount {
@@ -169,7 +192,7 @@ import Workshop
             }
             if !calm { rot = stage.angle(p, at: t) }
             out.append(Instance(pos: pos, radius: R, kind: 3, color: color, rot: rot, lift: lift, wobble: wobble, slice: Float(p.slice),
-                                grooves: SIMD4(g[0], g[1], g[2], flash), alpha: alpha, zoom: zoom,
+                                grooves: SIMD4(g[0], g[1], g[2], flash), alpha: stage.isPlacing && stage.hover != .well(k) ? alpha * 0.4 : alpha, zoom: zoom,
                                 hover: stage.hover == .well(k) ? 1 : 0, kept: p.kept ? 1 : 0))
         }
         return out

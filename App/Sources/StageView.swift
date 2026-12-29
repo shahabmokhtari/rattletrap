@@ -262,7 +262,7 @@ final class StageNSView: MTKView {
         m.addItem(BlockItem("Play the Whole Sound") { [bench] in bench.audition(part) })
         m.addItem(.separator())
         m.addItem(BlockItem("Swap for Another \(Family.of(key: k).singular.capitalized)") { [bench] in bench.swap(k) })
-        let keep = BlockItem("Keep When Changing Parts") { [bench] in bench.toggleKept(k) }
+        let keep = BlockItem("Keep When Changing Sounds") { [bench] in bench.toggleKept(k) }
         keep.state = bench.kit.kept.contains(k) ? .on : .off
         m.addItem(keep)
         m.addItem(.separator())

@@ -32,6 +32,8 @@ import Workshop
     var pendingBakes: [Bake] = []
     var playhead = -1
     var hover: BenchLayout.Target?
+    /// A sound is waiting for a key, so every well is a target.
+    var isPlacing = false { didSet { busy(until: now + 0.1); invalidate() } }
     /// The hole being edited from the keyboard.
     var cursor: (lane: Int, step: Int)?
     /// Asks the view for another frame.
