@@ -37,6 +37,7 @@ import Workshop
         var verdicts: [String: Hearing.Verdict]
         /// Working out two thousand titles takes a second, so it is done once.
         var titles: [String: String]
+        var rules: Int? = Title.rules
     }
 
     init(store: URL?) { self.store = store }
@@ -47,7 +48,7 @@ import Workshop
         let s = await Task.detached { () -> Snapshot? in
             guard let d = try? Data(contentsOf: store), let s = try? JSONDecoder().decode(Snapshot.self, from: d),
                   s.version == Snapshot.current, !s.parts.isEmpty else { return nil }
-            Title.learn(s.titles)
+            if s.rules == Title.rules { Title.learn(s.titles) } else { for p in s.parts { _ = p.title } }
             return s
         }.value
         guard let s else { return false }
@@ -200,6 +201,15 @@ import Workshop
                 return await group.reduce(into: [:]) { all, some in for (k, v) in some { all[k] = v } }
             }
         }.value
+    }
+
+    /// Forgets sounds whose files have gone, with everything else that went with them.
+    func forgetMissing(like gone: [Part]) {
+        let sources = Set(gone.map(\.source)), paths = Set(gone.map(\.path))
+        let left = parts.filter { !paths.contains($0.path) && (!sources.contains($0.source) || FileManager.default.fileExists(atPath: $0.path)) }
+        newcomers.removeAll { p in !left.contains { $0.path == p.path } }
+        adopt(left)
+        save()
     }
 
     private func adopt(_ found: [Part]) {

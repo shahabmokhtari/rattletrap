@@ -7,7 +7,10 @@ public enum Title {
     /// Labels for machines: builds, devices, dates, render settings.
     nonisolated(unsafe) private static let codes = try! Regex("^(EncoreInfinitum|ML|FPO|SAE|Announce|[DJb]\\d{2,3}|(?=[0-9A-F]*\\d)[0-9A-F]{8,}|\\d{6,8})$").ignoresCase()
     /// Initials of the team a file belongs to: "KNMac", "PXPeople", "msosndSort", "MU_Out".
-    nonisolated(unsafe) private static let owner = try! Regex("^(?!(?:NO|ON|OFF|LOW|YES|UP|NEW|OLD|BIG|END|RUN|HIT|GO|IN|OUT|TOP|MID|TV|USB|SMS|LED|DJ|MIDI|AC|PC|FM|AM|UFO|FX|BT|HD|CD)(?:_|[A-Z][a-z]))(msosnd(?=[A-Z])|[A-Z]{2,3}(?=[A-Z][a-z])|[A-Z]{2,3}\\d?_(?=[A-Za-z])|vc~|ax_|wl_|(rt|dt)-)")
+    /// Only the ones known to exist: guessing would turn "TOM_low" and "HAT_low" into the same "Low".
+    nonisolated(unsafe) private static let owner = try! Regex("^((MU|GWB|CR|HE|FT|PV|MEM\\d)_(?=[A-Za-z])|(KN|IB|PX|GK|IK|WOC|NS|UI|CK|AV|SB|TU|HK|PK|msosnd)(?=[A-Z][a-z])|vc~|ax_|wl_|(rt|dt)-)")
+    /// Goes up with every change to the rules above, because titles are stored.
+    public static let rules = 2
     private static let spelled: [String: String] = [
         "cept": "Europe", "uk": "UK", "hk": "Hong Kong", "aus": "Australia", "jbl": "JBL", "fx": "FX", "midi": "MIDI", "airdrop": "AirDrop", "cmdbar": "Toolbar", "dtmf": "Dial Tone", "ansi": "America",
         "carplay": "CarPlay", "siri": "Siri", "fmd": "Find My", "ii": "II", "3m": "3 Minutes", "10s": "10 Seconds", "usb": "USB",

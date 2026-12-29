@@ -71,9 +71,9 @@ struct Catalogue: View {
             .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 8)
 
             let found = hits
-            if query.isEmpty { shelves } else if found.isEmpty { nothing } else { results(found) }
+            if query.allSatisfy(\.isWhitespace) { shelves } else if found.isEmpty { nothing } else { results(found) }
 
-            Text(bench.library.isListening && !query.isEmpty ? "Still sorting \(max(1, bench.library.count - bench.library.verdicts.count).formatted()) sounds by what they sound like. More may turn up."
+            Text(bench.library.isListening && !query.allSatisfy(\.isWhitespace) ? "Still sorting \(max(1, bench.library.count - bench.library.verdicts.count).formatted()) sounds by what they sound like. More may turn up."
                  : "Pick a sound to hear it, then press the key it should live on. Drop an app here to use only its sounds.")
                 .font(.system(size: 12)).lineSpacing(2).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16).padding(.vertical, 12)

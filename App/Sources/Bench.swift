@@ -85,6 +85,12 @@ import Workshop
     @ObservationIgnored private var isTakeOpen = false
     /// Counts requests to play one app or everything. Only the latest one counts.
     @ObservationIgnored private var scopeRequest = 0
+    /// Files opened and apps dropped: only the last of each counts.
+    @ObservationIgnored private var orders = 0
+    @ObservationIgnored private var strips = 0
+    /// Loose sounds dropped during the first search wait for the bench to be set up.
+    @ObservationIgnored private var isOpening = true
+    @ObservationIgnored private var waiting: [() -> Void] = []
     /// What that count was when New Sounds was last asked for.
     @ObservationIgnored private var partsRequest = 0
     @ObservationIgnored private var tempoBurst: Double = 0
@@ -114,6 +120,7 @@ import Workshop
 
     /// `ready` is called as soon as there is something to play, which can be long before the whole Mac has been searched again.
     func open(ready: () -> Void = {}) async {
+        defer { isOpening = false; let w = waiting; waiting = []; w.forEach { $0() } }
         let remembered = await library.restore(), last = loadState().flatMap { $0.kit.isEmpty ? nil : $0 }
         if remembered {
             if let old = last {
@@ -190,7 +197,7 @@ import Workshop
         var next = state, used = Set(kit.parts.compactMap { $0?.path })
         if !here { next.scope = nil }
         for k in gone {
-            next.kit.parts[k] = KitBuilder.nearest(to: last.parts[k]!.features, family: .of(key: k), in: pool, avoiding: used)
+            next.kit.put(KitBuilder.nearest(to: last.parts[k]!.features, family: .of(key: k), in: pool, avoiding: used), on: k)
             if let p = next.kit.parts[k] { used.insert(p.path) }
         }
         await put(next, style: .swap)
@@ -278,7 +285,7 @@ import Workshop
         Task {
             repeat {
                 wantsMore = false
-                let scope = scope, kept = kit.kept
+                let scope = scope
                 let current = self.kit
                 var kit = await buildKit(scope: scope, seed: .random(in: 0 ... .max), keeping: current)
                 // With a handful of sounds the same arrangement can come up twice.
@@ -286,7 +293,7 @@ import Workshop
                 // An undo, a work order or another app asked for in the meantime wins.
                 guard partsRequest == scopeRequest else { break }
                 // So does whatever was kept.
-                guard self.scope == scope, self.kit.kept == kept else { wantsMore = self.scope == scope; continue }
+                guard self.scope == scope, self.kit.keptParts == current.keptParts else { if self.scope == scope { wantsMore = true }; continue }
                 guard !kit.isEmpty else {
                     say(.problem("Nothing to choose from", "\(scope?.name ?? "This Mac") has no sounds any more. Drop an app here to look inside it."), for: 6); break
                 }
@@ -334,9 +341,9 @@ import Workshop
 
     func mount(_ part: Part, on key: Int, named: String = "Place Sound", keep: Bool = true) {
         var next = state
-        next.kit.parts[key] = part
         // Whoever puts a sound somewhere by hand wants it there.
-        if keep { next.kit.kept.insert(key); next.kit.settle(key) }
+        if keep { next.kit.kept.insert(key) }
+        next.kit.put(part, on: key)
         change(to: next, named: named, style: .swap) { [weak self] in self?.strike(key) }
     }
 
@@ -401,7 +408,7 @@ import Workshop
                 base = self.kit
                 kit = await buildKit(scope: source, seed: .random(in: 0 ... .max), keeping: base)
                 guard mine == scopeRequest, !kit.isEmpty else { return }
-            } while self.kit.kept != base.kept   // something was kept or released in the meantime
+            } while self.kit.keptParts != base.keptParts   // something was kept or released in the meantime
             var next = state; next.kit = kit; next.scope = source
             change(to: next, named: source.map { "Use Only \($0.name)" } ?? "Use Everything", style: .firstDrop)
         }
@@ -412,12 +419,13 @@ import Workshop
         let fresh = library.newcomers.filter { (library.verdicts[$0.path]?.speech ?? 0) < 0.6 }
         guard !fresh.isEmpty else { return }
         var next = state, free = Set(0..<keyCount).subtracting(kit.kept)
+        guard !free.isEmpty else { sayThatIsAll(); return }
         for p in fresh.prefix(12) {
             guard let key = free.max(by: { a, b in
                 let x = p.features.fitness(for: .of(key: a)), y = p.features.fitness(for: .of(key: b))
                 return x != y ? x < y : a > b
             }) else { break }
-            next.kit.parts[key] = p; free.remove(key)
+            next.kit.put(p, on: key); free.remove(key)
         }
         library.forgetNewcomers()
         change(to: next, named: "Try New Sounds", style: .firstDrop)
@@ -436,13 +444,16 @@ import Workshop
         if url.pathExtension.lowercased() == "workorder" { openWorkOrder(url); return }
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return }
-        if isDir.boolValue { strip(url) } else {
+        if isDir.boolValue { strip(url) } else if isOpening, !isReady { waiting.append { [weak self] in self?.take(urls, at: key) } } else {
             Task {
                 guard let part = await library.read(url) else {
                     say(.problem(url.lastPathComponent, "This is not a sound this Mac can read."), for: 6); return
                 }
                 let best = (0..<keyCount).filter { !kit.kept.contains($0) }.max { part.features.fitness(for: .of(key: $0)) < part.features.fitness(for: .of(key: $1)) }
-                mount(part, on: key ?? best ?? 0)
+                guard let key = key ?? best else {
+                    say(.plain("Every sound is kept", "Drop \(part.title) on the key it should replace."), for: 6); return
+                }
+                mount(part, on: key)
             }
         }
     }
@@ -450,29 +461,34 @@ import Workshop
     func strip(_ url: URL) {
         let name = url.deletingPathExtension().lastPathComponent
         isStripping = name
-        scopeRequest += 1
-        let mine = scopeRequest
+        strips += 1
+        let mine = strips, before = scopeRequest
         Task {
             let shelf = await library.strip(url)
             if isStripping == name { isStripping = nil }
             if shelf != nil, library.phase == .ready { library.hearEverythingQuietly() }
-            // Something else was asked for while this was being opened up. It is in the catalogue now.
-            guard mine == scopeRequest else { return }
+            // Something else was asked for while this was being opened up.
+            guard mine == strips, before == scopeRequest else {
+                if shelf != nil { say(.plain(name, "Its sounds are in the catalogue."), for: 5) }
+                return
+            }
             guard let shelf else { say(.plain(name, "Nothing inside makes a sound."), for: 6); return }
             if scope == shelf.source { newParts() } else { use(only: shelf.source) }
         }
     }
 
     func openWorkOrder(_ url: URL) {
-        scopeRequest += 1
-        let mine = scopeRequest
+        orders += 1
+        let mine = orders, before = scopeRequest
         Task {
             do {
                 let data = try await Task.detached { try Data(contentsOf: url) }.value
                 let order = try WorkOrder.decode(data)
                 let r = try order.rebuild(from: library.pool(nil) + library.parts)
                 let source = order.scope.flatMap { name in library.shelves.first { $0.source.name == name }?.source }
-                guard mine == scopeRequest else { return }
+                // Only a file that turned out to be good may push anything else aside.
+                guard mine == orders, before == scopeRequest else { return }
+                scopeRequest += 1
                 change(to: State(kit: r.kit, groove: order.groove, scope: r.replaced == 0 ? source : nil), named: "Open Work Order", style: .firstDrop)
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 let name = url.deletingPathExtension().lastPathComponent
@@ -588,8 +604,14 @@ import Workshop
             stage.arrive(landed, style: style)
             if !dead.isEmpty {
                 // Files that have gone leave their keys, which renumbers any copies to their right.
-                for k in dead where state.kit.parts[k] == next.kit.parts[k] { state.kit.parts[k] = nil }
+                let lost = dead.filter { state.kit.parts[$0] == next.kit.parts[$0] }, parts = lost.compactMap { state.kit.parts[$0] }
+                for k in lost { state.kit.parts[k] = nil; state.kit.kept.remove(k); state.kit.settled?[k] = nil }
                 await fit(state, over: next, style: .none)
+                library.forgetMissing(like: parts)
+                if !isOpening, let one = parts.first {
+                    say(.problem(parts.count == 1 ? "\(one.title) has gone" : "\(parts.count) sounds have gone", "The file is not on this Mac any more. The nearest sound took its place."), for: 6)
+                }
+                await replaceMissing(from: next.kit)
             }
             if style == .firstDrop { ring(landed) }
             trimCache()

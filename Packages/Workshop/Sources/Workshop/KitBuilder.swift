@@ -24,6 +24,17 @@ public struct Kit: Codable, Sendable, Equatable {
         }
     }
 
+    /// Puts a sound on a key. Every kept key stays exactly as it sounds.
+    public mutating func put(_ part: Part?, on key: Int) {
+        for k in kept { settle(k) }
+        settled?[key] = nil
+        parts[key] = part
+        if kept.contains(key) { settle(key) }
+    }
+
+    /// The part of a kit nothing may change on its own.
+    public var keptParts: [Int: Part] { Dictionary(uniqueKeysWithValues: kept.compactMap { k in parts[k].map { (k, $0) } }) }
+
     /// From now on this key sounds as it does now, whatever happens to its neighbours.
     public mutating func settle(_ key: Int) {
         guard let p = parts[key] else { return }

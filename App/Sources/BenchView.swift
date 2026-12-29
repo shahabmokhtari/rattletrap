@@ -52,6 +52,7 @@ struct BenchView: View {
     /// The catalogue may have been opened or closed in full screen, where the window could not follow.
     func leftFullScreen() {
         guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue == "bench" }) else { return }
+        if !isShown { w.contentMinSize.width = 820 }
         if isShown, !didWiden { slide(open: true) } else if !isShown, didWiden {
             didWiden = false
             var f = w.frame

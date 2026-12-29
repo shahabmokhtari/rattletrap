@@ -20,6 +20,7 @@ hear was already on your computer.
 |---|---|
 | Shift and a key, Option and a key | Swap that sound for a similar one, keep it when the others change |
 | Command-R | Record what you play into the groove |
+| Option-Command-1 to 5 | Mute a row, as does a click on its name |
 | Arrow keys | Tempo (up, down) and swing (left, right) |
 | Tab | Move to the grid below the keys and type into it |
 | Command-L, Command-F | The catalogue of every sound found; search by name, app or likeness ("bell", "water") |
@@ -41,7 +42,7 @@ The app runs on macOS 15 or later. It was built with Xcode 27.2, the only versio
 ```
 
 The app lands in `build/Release/Percussive Maintenance.app`. Or open `PercussiveMaintenance.xcodeproj` and press Run.
-`./test.sh` runs all the tests in about half a minute, once built. The project file is generated from `project.yml` with
+`./test.sh` runs all the tests in about a minute, once built. The project file is generated from `project.yml` with
 [XcodeGen](https://github.com/yonaskolb/XcodeGen), which you need only if you add files.
 
 | Folder | |

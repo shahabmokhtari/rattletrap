@@ -212,6 +212,7 @@ final class StageNSView: MTKView {
             bench.undo.beginUndoGrouping()
             painting = bench.stage.pegs[l][s] == nil
             togglePeg(l, s)
+            point(at: t)
         case .lane(let l): bench.toggleMute(Family(rawValue: l)!); tap()
         case nil: window?.performDrag(with: e)
         }

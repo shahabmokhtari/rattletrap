@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Foundation
 import SoundAnalysis
@@ -385,5 +386,125 @@ import Workshop
         b.openWorkOrder(file); #expect(await until { b.groove.isMuted(.thuds) })
         for f in Family.allCases where f != .thuds { b.toggleMute(f) }
         #expect(!b.groove.isAudible); #expect(!b.groove.isEmpty)
+    }
+
+    @Test func aKeptKeySwappedByHandKeepsItsPitch() async throws {
+        let mac = try PretendMac(apps: ["Few"], sounds: 3), b = mac.bench(); await b.open()
+        b.toggleKept(19); b.swap(19)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(b.kit.kept.contains(19))
+        let was = try #require(b.sound(19)), path = b.kit.parts[19]!.path
+        for k in 10..<19 where b.kit.parts[k]?.path == path { b.swap(k) }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(b.kit.parts[19]?.path == path)
+        #expect(b.sound(19)?.ratio == was.ratio, "kept, swapped sound changed pitch")
+    }
+    @Test func placingOnAKeptKeyBeatsNewSounds() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open()
+        b.toggleKept(4); try await Task.sleep(for: .milliseconds(100))
+        let present = Set(b.kit.parts.compactMap { $0?.path }), other = b.library.parts.first { !present.contains($0.path) }!, before = b.kit
+        b.newParts(); try await Task.sleep(for: .milliseconds(3)); #expect(b.kit == before, "too late"); b.mount(other, on: 4)
+        #expect(b.kit.parts[4] == other)
+        #expect(await until { b.kit.parts[5] != before.parts[5] || b.undo.undoActionName == "New Sounds" })
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(b.kit.parts[4] == other, "placed sound overwritten by New Sounds")
+    }
+    @Test func placingOnAKeptKeyBeatsUseOnly() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open()
+        b.toggleKept(4); try await Task.sleep(for: .milliseconds(100))
+        let present = Set(b.kit.parts.compactMap { $0?.path }), other = b.library.parts.first { !present.contains($0.path) }!
+        b.use(only: b.library.shelves.first { $0.source.name == "Beta" }!.source); try await Task.sleep(for: .milliseconds(3)); #expect(b.scope == nil, "too late"); b.mount(other, on: 4)
+        #expect(await until { b.scope?.name == "Beta" })
+        #expect(b.kit.parts[4] == other, "placed sound overwritten by Use Only")
+    }
+    @Test func newSoundsAfterUseOnlyIsNotLost() async throws {
+        let mac = try PretendMac(sounds: 160), b = mac.bench(); await b.open()
+        let beta = b.library.shelves.first { $0.source.name == "Beta" }!.source
+        await b.library.hear(b.library.pool(beta))
+        b.newParts(); b.use(only: beta)
+        #expect(await until { b.scope == beta })
+        let first = b.kit; b.newParts()
+        try await Task.sleep(for: .seconds(4))
+        #expect(b.kit != first, "New Sounds asked for in the new app did nothing")
+    }
+    @Test func aDamagedWorkOrderCancelsNothing() async throws {
+        let mac = try PretendMac(), big = try PretendMac(apps: ["Big"], sounds: 120), b = mac.bench(); await b.open()
+        let f = mac.root.appending(path: "bad.workorder"); try Data("x".utf8).write(to: f)
+        let before = b.kit
+        b.newParts(); b.openWorkOrder(f)
+        try await Task.sleep(for: .seconds(2))
+        #expect(b.kit != before, "New Sounds was dropped for a file that could not be opened")
+        b.take([big.apps.appending(path: "Big.app")], at: nil); b.openWorkOrder(f)
+        try await Task.sleep(for: .seconds(4))
+        #expect(b.scope?.name == "Big", "the dropped app was forgotten")
+    }
+    @Test func placingADeletedSoundLeavesNoDeadKey() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        let present = Set(b.kit.parts.compactMap { $0?.path }), gone = b.library.parts.first { !present.contains($0.path) }!
+        try FileManager.default.removeItem(atPath: gone.path)
+        b.mount(gone, on: 4); try await Task.sleep(for: .milliseconds(400))
+        #expect(b.kit.parts[4] != nil, "empty after placing"); #expect(b.notice != nil, "silent")
+        let before = b.kit
+        b.newParts(); #expect(await until { b.kit != before }); try await Task.sleep(for: .milliseconds(400))
+        #expect(b.kit.parts[4] != nil, "New Sounds leaves it empty")
+        #expect(!b.kit.kept.contains(4), "whoever is standing in was not chosen by hand")
+        b.toggleKept(4); #expect(b.kit.kept.contains(4)); b.toggleKept(4); #expect(!b.kit.kept.contains(4))
+        b.rememberNow(); let c = mac.bench(); await c.open()
+        #expect(c.kit.parts[4] != nil, "still empty after a restart")
+    }
+    @Test func aLooseSoundDroppedDuringTheSearchWaits() async throws {
+        let mac = try PretendMac(sounds: 160), b = mac.bench()
+        let f = mac.root.appending(path: "loose.wav")
+        try Exporter.write(left: (0..<9000).map { sin(Float($0) * 0.05) }, right: .init(repeating: 0, count: 9000), to: f)
+        let opening = Task { await b.open() }
+        b.take([f], at: 4); await opening.value
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(b.kit.parts.compactMap { $0 }.count == 40, "\(b.kit.parts.compactMap { $0 }.count) keys filled")
+    }
+    @Test func aSoundNeverReplacesAKeptOneByItself() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        for k in 0..<keyCount { b.toggleKept(k) }
+        let f = mac.root.appending(path: "loose.wav"), was = b.kit.parts[0]
+        try Exporter.write(left: (0..<9000).map { sin(Float($0) * 0.05) }, right: .init(repeating: 0, count: 9000), to: f)
+        b.take([f], at: nil); try await Task.sleep(for: .milliseconds(600))
+        #expect(b.kit.parts[0] == was, "kept key 0 overwritten")
+    }
+    @Test func noTwoKeysHoldTheSameCopy() async throws {
+        let mac = try PretendMac(apps: ["Few"], sounds: 3), b = mac.bench(); await b.open()
+        let ps = b.library.parts, x = ps[0], y = ps[1]
+        for k in 10..<20 { b.mount(y, on: k); b.toggleKept(k) }
+        for k in 10...12 { b.mount(x, on: k) }
+        for _ in 0..<40 where b.kit.parts[12] == x { b.swap(12) }
+        b.mount(x, on: 13); b.mount(x, on: 12)
+        #expect(b.kit.copy(12) != b.kit.copy(13), "two keys, one copy \(b.kit.copy(12))")
+    }
+    @Test func anOvertakenDropSaysSo() async throws {
+        let mac = try PretendMac(), big = try PretendMac(apps: ["Big"], sounds: 120), b = mac.bench(); await b.open()
+        b.setTempo(b.groove.tempo + 3)
+        b.take([big.apps.appending(path: "Big.app")], at: nil); b.performUndo()
+        try await Task.sleep(for: .seconds(3))
+        #expect(b.scope?.name == "Big" || b.notice != nil, "drop ignored without a word")
+    }
+    @Test func newcomersWithNoRoomSaySo() async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open()
+        for k in 0..<keyCount { a.toggleKept(k) }
+        a.rememberNow(); try await Task.sleep(for: .milliseconds(500)); try mac.install("Delta", sounds: 6, seed: 40)
+        let b = mac.bench(); await b.open(); #expect(b.library.newcomers.count == 6)
+        b.tryNewcomers()
+        #expect(b.notice != nil, "nothing happened, nothing said"); #expect(!b.undo.canUndo, "an undo step that does nothing")
+    }
+    final class FakeWindow: NSWindow {
+        var full = false
+        override var styleMask: NSWindow.StyleMask { get { full ? super.styleMask.union(.fullScreen) : super.styleMask } set { super.styleMask = newValue } }
+    }
+    @Test func theWindowGetsItsSmallestSizeBack() async throws {
+        let w = FakeWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        w.isReleasedWhenClosed = false; w.identifier = .init("bench"); w.contentMinSize.width = 820
+        guard NSApp.windows.first(where: { $0.identifier?.rawValue == "bench" }) === w else { Issue.record("no window"); return }
+        let d = Drawer(); d.slide(open: true); try await Task.sleep(for: .seconds(1))
+        w.full = true; Drawer.entersFullScreen(w); d.slide(open: false); w.full = false; Drawer.leftFullScreen()
+        #expect(!d.isShown)
+        #expect(w.contentMinSize.width == 820, "min \(w.contentMinSize.width) frame \(w.frame.width)")
+        w.identifier = nil
     }
 }

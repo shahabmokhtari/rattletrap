@@ -193,6 +193,17 @@ Measured: 119 to 120 frames a second under abuse, 0.0% CPU at rest once sorting 
 | 119 | The semicolon was larger than the capitals; an odd gap beside Record | Right size; one word that lights up | Seen |
 | 120 | Tests wrote to the settings of the real app (own finding) | The count behind the tips is kept with the bench | Seen |
 | 121 | Help did not say what small pegs, new pegs and Save do | It does | Seen |
+| 122 | Placing a sound on a kept key while New Sounds or Use Only was busy brought the old one back | Kept keys are compared by what they hold, and the kit is dealt again | Tests |
+| 123 | Return pressed right after Use Only could be lost | It is remembered | Test |
+| 124 | Placing a sound whose file had been deleted left a dead, kept key for ever | The nearest sound steps in, the app says so, and the lost files leave the catalogue | Test |
+| 125 | A damaged work order, or a folder with no sounds, cancelled whatever was under way | Only something that turns out to be good pushes other requests aside | Test |
+| 126 | A loose sound dropped during the first search left 39 keys empty | It waits for the bench to be filled | Test |
+| 127 | Swapping neighbours could still change a kept sound's pitch; two keys could hold the same copy | One way to put a sound on a key, which settles the kept ones first | Tests |
+| 128 | After closing the catalogue in full screen the window could not be made small again | The smallest size comes back too | Test |
+| 129 | Stored titles outlived the rules that made them | The rules have a number, stored with the titles | By reading |
+| 130 | An overtaken drop, a drop with all keys kept, and newcomers with no room did nothing, silently | Each says why | Tests |
+| 131 | `TOM_low` and `HAT_low` both became "Low" | Only prefixes known to be a team's initials are dropped | Test |
+| 132 | A removed peg's key stayed lit; a search for spaces found "nothing" | Fixed | By reading |
 
 Not done: a progress bar for the first search. It takes a few seconds, the count climbs and discs arrive; a bar would need a
 total that is not known until the end.
