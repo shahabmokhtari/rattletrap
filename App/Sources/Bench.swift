@@ -115,7 +115,9 @@ import Workshop
     /// Everything asked for gets a number. A request may only change the bench if nothing newer already has.
     @ObservationIgnored private var tickets = 0
     /// The newest request that has had its way. One that cannot fail settles at once; a file settles when it turns out to be good.
-    @ObservationIgnored private var settled = 0
+    @ObservationIgnored private var settled = 0 {
+        didSet { requests.removeAll { $0.ticket < settled } }   // whatever is older will not come any more
+    }
     private func ticket() -> Int { tickets += 1; return tickets }
     /// Loose sounds dropped during the first search wait for the bench to be set up.
     @ObservationIgnored private var isOpening = true
@@ -221,7 +223,7 @@ import Workshop
             guard pool.count >= keyCount * 2 else { kit = KitBuilder.build(from: pool, seed: seed, keeping: old); continue }
             for k in 0..<keyCount where !kit.kept.contains(k) {
                 guard let p = kit.parts[k], library.talks(p) else { continue }
-                kit.parts[k] = KitBuilder.nearest(to: p.features, family: .of(key: k), in: pool, avoiding: Set(kit.parts.compactMap { $0?.path }))
+                kit.parts[k] = KitBuilder.nearest(to: p.features, family: .of(key: k), in: pool, avoiding: Set((kit.parts + (old?.parts ?? [])).compactMap { $0?.path }))
             }
         }
         return kit
@@ -250,6 +252,8 @@ import Workshop
                   var now = await library.read(URL(fileURLWithPath: p.path)) else { continue }
             now.path = p.path; now.source = p.source
             library.forgetVerdict(p.path)
+            // A work order that has it from now on names it by its new size.
+            if strays[Self.label(p.fileName, p.bytes)]?.contains(p.path) == true { strays[Self.label(now.fileName, now.bytes), default: []].append(p.path) }
             next.kit.parts[k] = now
         }
         return next
@@ -353,7 +357,9 @@ import Workshop
     func newParts() {
         guard isReady else { return }
         pointed = nil   // the last thing done has the word, not a pointer at rest
-        partsRequest = settled; request = (.now, "New Sounds")
+        partsRequest = settled
+        if let r = partsAsked { end(r) }
+        partsAsked = begin("New Sounds")
         // Somebody hammering Return gets one more set when this one is in, not a queue of them.
         guard !isBuilding else { wantsMore = true; return }
         isBuilding = true
@@ -387,7 +393,8 @@ import Workshop
                 Harness.log("new sounds after \(Int((AudioEngine.now - asked) * 1000)) ms")
                 #endif
             } while wantsMore
-            isBuilding = false; isDiscarded = false; request = nil
+            isBuilding = false; isDiscarded = false
+            if let r = partsAsked { end(r); partsAsked = nil }
             stage.tighten()
         }
     }
@@ -420,26 +427,41 @@ import Workshop
         guard let p = another(for: key) else { sayThatIsAll(); return }
         if library.verdicts[p.path] != nil { mount(p, on: key, named: "Swap Sound", keep: false); return }
         // In the first minutes it may be a voice, so it is listened to first. That takes a moment, and the disc rises at once.
-        swapping.insert(key); request = (.now, "Swap Sound")
+        swapping.insert(key)
+        let r = begin("Swap Sound")
         stage.loosen([key])
         let was = kit.parts[key], asked = settled, scope = scope
         Task {
             var p: Part? = p
             while let q = p, await library.mustChooseAgain([q], scope: scope) { p = another(for: key) }
-            swapping.remove(key); request = nil
+            swapping.remove(key); end(r)
             guard let p, kit.parts[key] == was, settled == asked, self.scope == scope else { stage.tighten([key]); return }
             mount(p, on: key, named: "Swap Sound", keep: false)
         }
     }
     private func another(for key: Int) -> Part? { KitBuilder.swap(key, in: kit, pool: library.handy(scope), seed: .random(in: 0 ... .max)) }
     @ObservationIgnored private var swapping: Set<Int> = []
-    /// Something that was asked for and has not come yet, and the time that was.
-    @ObservationIgnored private var request: (at: ContinuousClock.Instant, name: String)?
+    /// Everything that was asked for and has not come yet.
+    @ObservationIgnored private var requests: [Request] = []
+    private struct Request { var id: Int, ticket: Int, name: String, at = ContinuousClock.now }
+    @ObservationIgnored private var lastRequest = 0
+    @ObservationIgnored private var partsAsked: Int?
+    private func begin(_ name: String, ticket: Int? = nil) -> Int {
+        lastRequest += 1
+        requests.append(Request(id: lastRequest, ticket: ticket ?? settled, name: name))
+        return lastRequest
+    }
+    /// It has come, or it never will. Returns false when it was taken back.
+    @discardableResult private func end(_ id: Int) -> Bool {
+        let was = requests.count
+        requests.removeAll { $0.id == id }
+        return requests.count < was
+    }
     /// The set that is being made was taken back.
     @ObservationIgnored private var isDiscarded = false
     /// What Command-Z would stop from coming.
-    var pending: String? { request.flatMap { $0.at > changedAt ? $0.name : nil } }
-    var lastChange: ContinuousClock.Instant { max(changedAt, request?.at ?? changedAt) }
+    var pending: String? { requests.last { $0.at > changedAt }?.name }
+    var lastChange: ContinuousClock.Instant { max(changedAt, requests.last?.at ?? changedAt) }
     /// Newcomers that are on the bench already, so that the next ones do not push them off again.
     @ObservationIgnored private var tried: Set<String> = []
 
@@ -519,14 +541,15 @@ import Workshop
         guard source != scope else { return }
         held = nil
         let name = source.map { "Use Only \($0.name)" } ?? "Use Everything"
-        request = (.now, name)
+        let r = begin(name)
         stage.loosen((0..<keyCount).filter { !kit.kept.contains($0) })
         Task {
+            defer { end(r) }
             var kit: Kit, base: Kit
             repeat {
                 base = self.kit
                 kit = await buildKit(scope: source, seed: .random(in: 0 ... .max), keeping: base)
-                guard mine == settled, !kit.isEmpty else { if mine == settled { request = nil }; stage.tighten(); return }
+                guard mine == settled, !kit.isEmpty else { stage.tighten(); return }
             } while self.kit.keptParts != base.keptParts   // something was kept or released in the meantime
             var next = state; next.kit = kit; next.scope = source
             practice = max(practice, 71)   // no need to be told about dropping apps
@@ -579,11 +602,14 @@ import Workshop
             return
         }
         if isOpening, !isReady { waiting.append { [weak self] in self?.take(urls, at: key) }; return }
+        // Dropped sounds only join what is there, so nothing but an undo stops them.
+        let r = begin("Place Sound", ticket: .max)
         Task {
             var read: [Part] = []
             var unread = 0
             let room = max(1, keyCount - kit.kept.count + (key.map { kit.kept.contains($0) ? 1 : 0 } ?? 0))
             for u in urls where read.count < room { if let p = await library.read(u) { read.append(p) } else { unread += 1 } }
+            guard end(r) else { return }
             guard let first = read.first else {
                 say(.problem(url.lastPathComponent, "This is not a sound this Mac can read."), for: 6); return
             }
@@ -612,9 +638,10 @@ import Workshop
         let name = url.deletingPathExtension().lastPathComponent
         isStripping = name
         let mine = ticket()
-        if isReady { request = (.now, "Use Only \(name)") }
+        let r = isReady ? begin("Use Only \(name)", ticket: mine) : 0
         Task {
             let shelf = await library.strip(url)
+            end(r)
             if isStripping == name { isStripping = nil }
             if shelf != nil, library.phase == .ready { library.hearEverythingQuietly() }
             // Something else was asked for while this was being opened up.
@@ -622,7 +649,7 @@ import Workshop
                 if shelf != nil { say(.plain(name, "Its sounds are in the catalogue."), for: 5) }
                 return
             }
-            guard let shelf else { request = nil; say(.plain(name, "Nothing inside makes a sound."), for: 6); return }
+            guard let shelf else { say(.plain(name, "Nothing inside makes a sound."), for: 6); return }
             if scope == shelf.source { settled = mine; newParts() } else { use(only: shelf.source, ticket: mine) }
         }
     }
@@ -631,7 +658,9 @@ import Workshop
         let mine = given ?? ticket()
         // Until the search is over there is nothing to rebuild it from.
         if isOpening, !isReady || library.phase != .ready { waiting.append { [weak self] in self?.openWorkOrder(url, alone: alone, ticket: mine) }; return }
+        let request = isReady ? begin("Open Work Order", ticket: mine) : 0
         Task {
+            defer { end(request) }
             do {
                 let data = try await Task.detached { try Data(contentsOf: url) }.value
                 let order = try WorkOrder.decode(data)
@@ -726,7 +755,7 @@ import Workshop
     }
     func performUndo() {
         // What was asked for last may still be on its way. Then that is what is taken back, not the change before it.
-        if pending != nil { request = nil; isDiscarded = isBuilding; wantsMore = false; settled = ticket(); return }
+        if pending != nil { requests = []; isDiscarded = isBuilding; wantsMore = false; settled = ticket(); return }
         guard undo.canUndo, undo.groupingLevel == 0 else { return }
         settled = ticket(); tempoBurst = 0; undo.undo(); undoVersion += 1
     }
@@ -901,6 +930,7 @@ import Workshop
         state.groove[.of(key: e.key), e.step] = Peg(key: e.key, velocity: e.velocity)
         // A row being recorded has to be heard.
         if groove.isMuted(.of(key: e.key)) { state.groove.mute(.of(key: e.key), false); audio.mixer.setMutes(groove.mutes) }
+        stage.drive(.of(key: e.key), e.step)
         stage.sync(state)
         rememberSoon()
     }

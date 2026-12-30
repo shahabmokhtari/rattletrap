@@ -50,6 +50,9 @@ public struct Kit: Codable, Sendable, Equatable {
 }
 
 public enum KitBuilder {
+    /// Whether a sound is at home in a row, and not just the best there is.
+    public static func suits(_ p: Part, _ family: Family) -> Bool { p.features.fitness(for: family) > 0.55 }
+
     /// Fills forty keys from whatever there is, even if that is a single sound.
     public static func build(from pool: [Part], seed: UInt64, keeping old: Kit? = nil) -> Kit {
         var kit = Kit()
@@ -104,7 +107,7 @@ public enum KitBuilder {
             $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.path < $1.0.path
         }
         // A sound that fits is worth more than variety, but among those that fit, variety wins.
-        let good = scored.filter { $0.1 > 0.55 }
+        let good = scored.filter { suits($0.0, family) }
         // Asked for new sounds, nobody wants the ones they just had, as long as there are plenty of others.
         let fresh = good.filter { !stale.contains($0.0.path) }, isPlenty = fresh.count >= count * 2
         if isPlenty { scored = fresh } else if good.count >= count * 2 { scored = good } else { scored = Array(scored.prefix(max(count * 2, good.count))) }

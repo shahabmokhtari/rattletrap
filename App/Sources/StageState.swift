@@ -119,6 +119,9 @@ import Workshop
         invalidate()
     }
 
+    /// The peg goes in again, even where the same one was already, so that every hit played is seen to be written.
+    func drive(_ row: Family, _ step: Int) { pegSince[row.rawValue][step] = now }
+
     func strike(_ key: Int, velocity: Float, at time: Double, seconds: Double) {
         let p = parts[key]
         parts[key].carried = angle(p, at: time).truncatingRemainder(dividingBy: 2 * .pi)

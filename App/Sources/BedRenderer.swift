@@ -150,9 +150,10 @@ import Workshop
         for l in 0..<5 {
             for s in 0..<Groove.steps {
                 let pos = v(layout.hole(l, s))
+                // An empty hole stays dark under the pointer, or it would swallow the outline of the peg.
                 let isCursor = showsFocus && stage.cursor.map { $0.lane == l && $0.step == s } ?? false
                 let hover: Float = stage.hover == .hole(lane: l, step: s) ? 1 : 0
-                out.append(Instance(pos: pos, radius: r, kind: 1, color: .zero, hover: hover, kept: isCursor ? 1 : 0))
+                out.append(Instance(pos: pos, radius: r, kind: 1, color: .zero, hover: stage.pegs[l][s] == nil ? 0 : hover, kept: isCursor ? 1 : 0))
                 if hover > 0, stage.pegs[l][s] == nil { out.append(Instance(pos: pos, radius: r, kind: 2, color: Self.colors[l], zoom: 0.95, kept: 1)) }
             }
         }

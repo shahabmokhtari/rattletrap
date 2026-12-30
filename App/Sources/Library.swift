@@ -110,11 +110,16 @@ import Workshop
             // In the order of the shelves, so that of several copies the same one is offered as is listened to.
             newcomers = Self.unique(found.filter { !before.has($0) }.sorted { $0.path < $1.path })
         }
-        // An update may put another recording under the same name. What was heard before says nothing about it.
-        for p in found { if let old = known[p.path], old.bytes != p.bytes { verdicts[p.path] = nil } }
         // Apps that were dropped in from somewhere else are still welcome, as long as they exist.
         let seen = Set(found.map(\.path)), rest = parts.filter { !seen.contains($0.path) }
-        found += await Task.detached { rest.filter { FileManager.default.fileExists(atPath: $0.path) } }.value
+        found += await Task.detached {
+            rest.compactMap { p -> Part? in
+                guard let size = try? FileManager.default.attributesOfItem(atPath: p.path)[.size] as? Int else { return nil }
+                return size == p.bytes ? p : Analyzer.analyze(path: p.path).map { Part(path: p.path, bytes: size, source: p.source, features: $0) }
+            }
+        }.value
+        // An update may put another recording under the same name. What was heard before says nothing about it.
+        for p in found { if let old = known[p.path], old.bytes != p.bytes { verdicts[p.path] = nil } }
         if !found.isEmpty || first { adopt(found) }
         passing = nil
         phase = .ready
@@ -128,7 +133,7 @@ import Workshop
         let shelf = shelves.first { $0.source.path == path }, before = parts.filter { $0.source.path == path }
         let known = Dictionary(before.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         // Folders inside it may be shelves of their own.
-        let others = shelf == nil ? [] : Set(parts.filter { $0.source.path != path }.map(\.path))
+        let others = shelf == nil ? [] : Set(parts.filter { $0.source.path != path }.map(\.path)).subtracting(before.map(\.path))
         let source = shelf?.source ?? Source(name: url.deletingPathExtension().lastPathComponent, path: path, isApp: url.pathExtension == "app")
         let found = await Task.detached(priority: .userInitiated) { () -> [Part] in
             let files = Prospector.list(path).filter { !others.contains($0.path) }
@@ -174,10 +179,16 @@ import Workshop
         return quiet.isEmpty ? base : quiet
     }
 
-    /// The same, but only those that have been listened to as soon as there are plenty, so that nobody has to wait for it.
+    /// The same, but only those that have been listened to, so that nobody has to wait for it. There must be enough of them
+    /// to give every row other sounds than it has.
     func handy(_ scope: Source?) -> [Part] {
         let all = pool(scope), heard = all.filter { verdicts[$0.path] != nil }
-        return heard.count >= 300 ? heard : all
+        guard heard.count >= keyCount * 2, heard.count < all.count else { return all }
+        return Family.allCases.allSatisfy { f in
+            func suited(_ some: [Part]) -> Int { some.count { KitBuilder.suits($0, f) } }
+            let n = suited(heard), plenty = f.keyRange.count * 4
+            return n >= plenty || n == suited(all)
+        } ? heard : all
     }
 
     /// Whether this is known to be somebody talking.
@@ -215,6 +226,18 @@ import Workshop
         for (path, v) in await Self.classify(todo, width: 3, priority: .userInitiated) { verdicts[path] = v }
     }
 
+    /// What to listen to first: something for every row, because few sounds suit some of them, and a bit of every app.
+    private static func next(_ n: Int, of left: [Part]) -> [Part] {
+        let left = left.shuffled()
+        guard left.count > n else { return left }
+        var out: [Part] = [], seen = Set<String>()
+        for f in Family.allCases {
+            out += left.lazy.filter { KitBuilder.suits($0, f) && !seen.contains($0.path) }.prefix(n * f.keyRange.count / keyCount)
+            seen = Set(out.map(\.path))
+        }
+        return out + left.lazy.filter { !seen.contains($0.path) }.prefix(n - out.count)
+    }
+
     /// Classifies the rest without getting in anybody's way.
     func hearEverythingQuietly() {
         listening?.cancel()
@@ -227,7 +250,7 @@ import Workshop
             while !Task.isCancelled {
                 guard let self else { return }
                 // Everything the catalogue shows. Two apps can share a sound, and it is looked for in both.
-                let left = self.shelves.flatMap(\.parts).filter { self.verdicts[$0.path] == nil }, todo = Array(left.shuffled().prefix(48))   // a bit of every app, to have some of everything soon
+                let left = self.shelves.flatMap(\.parts).filter { self.verdicts[$0.path] == nil }, todo = Self.next(48, of: left)
                 self.unheard = left.count
                 if todo.isEmpty { break }
                 let v = await Self.classify(todo, width: 1, priority: .utility)   // one at a time and behind everything else, but not at the lowest priority: a busy Mac never gets round to that

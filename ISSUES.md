@@ -398,3 +398,19 @@ levels off at 502, 498, 502 MB and is 227 MB at rest.
 | 233 | An updated app was only half noticed: a sound recorded anew under its old name played out of tune and cut short from the bench, and one that had become a voice still counted as none (serious) | What is on the bench is measured again when its file changed, and what was heard before is forgotten | Tests |
 | 234 | A folder dropped again did not show what had been added to it | It is looked through again | Test |
 | 235 | Undo was grey in the menu while the very first request was still on its way; Use Only and a dropped app were not covered by 228; Return, Command-Z, Return could bring two sets | The menu names what is on its way, all four requests are covered, and what was taken back is thrown away | Tests |
+
+## Round 16
+
+First-time user: nothing blocking. Designer: nothing embarrassing. Hunter: nothing serious; 1200 random actions in four long
+sessions left no silent key, no raised disc and nothing that could not be undone. That test stays. Measured: 118.1 frames a
+second under abuse, 488 MB; the clean checkout builds without warnings.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 236 | In the first half minute New Sounds dealt back up to four discs of a row that had just left (since 229) | Every row is listened to by need, scarce ticks included, and the short cut waits until each has plenty | Test that fails without it; measured, 50 ms |
+| 237 | A note recorded where its peg already was left no trace | The peg goes in again | Test |
+| 238 | The outline of a peg that would be placed was swallowed by its lightened hole | The hole stays dark | Seen, both appearances |
+| 239 | A folder of known apps dropped twice said it held no sounds (since 234) | It may keep its own | Test |
+| 240 | Files of a dropped folder that were recorded anew kept their old measurements after a relaunch | Measured again, as in 233 | Test |
+| 241 | With several requests at once, the end of one hid another from Command-Z, or left a Command-Z that did nothing | Each request has an entry of its own, gone when it ends or something newer wins; work orders and dropped sounds too | Tests |
+| 242 | A loose sound edited between launches was not found again by a new work order | Its new size is remembered | Test |
