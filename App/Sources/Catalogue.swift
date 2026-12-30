@@ -17,7 +17,7 @@ struct Catalogue: View {
     private var hits: [Part] { finder.hits(query, in: bench.library) }
 
     /// Searches thousands of names between two key presses, and never twice for the same question.
-    @MainActor private final class Finder {
+    @MainActor final class Finder {
         private struct Line { var part: Part; var name: String; var all: String }
         private var lines: [Line] = [], edition = -1, asked = "", heard = -1, answer: [Part] = []
         private var labels: [String: String] = [:]
@@ -46,7 +46,13 @@ struct Catalogue: View {
                     if words.allSatisfy({ w in l.all.contains(w) || likeness.contains { $0.contains(w) } }) { ranked[2].append(l.part) }
                 }
             }
-            asked = q; heard = verdicts.count; answer = ranked.flatMap { $0 }
+            let found = ranked.flatMap { $0 }
+            if q == asked, !answer.isEmpty {
+                // Somebody is reading this. What turns up late goes to the end, so that nothing moves under the pointer.
+                let there = Dictionary(found.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a }), shown = Set(answer.map(\.path))
+                answer = answer.compactMap { there[$0.path] } + found.filter { !shown.contains($0.path) }
+            } else { answer = found }
+            asked = q; heard = verdicts.count
             return answer
         }
         private func spoken(_ label: String) -> String {
@@ -76,7 +82,7 @@ struct Catalogue: View {
             let found = hits
             if query.allSatisfy(\.isWhitespace) { shelves } else if found.isEmpty { nothing } else { results(found) }
 
-            Text(bench.library.isListening && !query.allSatisfy(\.isWhitespace) ? "Still sorting \(max(1, bench.library.count - bench.library.verdicts.count).formatted()) sounds by what they sound like. More may turn up."
+            Text(bench.library.isListening && !query.allSatisfy(\.isWhitespace) ? "Still sorting \(max(1, bench.library.unheard).formatted()) sounds by what they sound like. More may turn up."
                  : "Open a source and pick a sound to hear it, then press the key it should live on. Drop an app on the window to use only its sounds.")
                 .font(.system(size: 12)).lineSpacing(2).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16).padding(.vertical, 12)

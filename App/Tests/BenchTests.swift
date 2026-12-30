@@ -1408,4 +1408,36 @@ extension Hands { @MainActor @Suite(.serialized) struct Promises {   // what the
         func there() -> Int { Set(b.kit.parts.compactMap { $0 }.filter { $0.source.name == "Delta" }.map(\.path)).count }
         #expect(b.offer.count == 12); b.tryNewcomers(); #expect(there() == 12); b.tryNewcomers(); #expect(there() == 24); #expect(await settled(b))
     }
+
+    /// One recording in two formats ends a hair apart. In two apps it is one sound, and both copies can be found by what they are like.
+    @Test func oneRecordingInTwoFormats() async throws {
+        let mac = try PretendMac(), folder = { (app: String) in mac.apps.appending(path: "\(app).app/Contents/Resources") }
+        try Exporter.write(left: tone(0.524), right: tone(0.524), to: folder("Alpha").appending(path: "twin.wav"))
+        try run("/usr/bin/afconvert", ["-f", "caff", "-d", "ima4", folder("Alpha").appending(path: "twin.wav").path, folder("Alpha").appending(path: "twin.caf").path])
+        try Exporter.write(left: tone(0.527), right: tone(0.527), to: folder("Beta").appending(path: "twin.wav"))
+        let b = mac.bench(); await b.open()
+        #expect(b.library.count == 91); #expect(b.library.shelves.map { $0.parts.filter { $0.name == "twin" }.count }.sorted() == [0, 1, 1])
+        #expect(await until(90) { !b.library.isListening }); #expect(b.library.shelves.flatMap(\.parts).allSatisfy { b.library.verdicts[$0.path] != nil })
+    }
+
+    /// Results that turn up while somebody reads go to the end.
+    @Test func resultsStayWhereTheyAre() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open()
+        let words = ["synthesizer", "keyboard", "telephone", "beep", "a", "instrument"]
+        var shown: [String: [String]] = [:], grew = 0
+        let finders = Dictionary(uniqueKeysWithValues: words.map { ($0, Catalogue.Finder()) })
+        while true {
+            let done = !b.library.isListening
+            for w in words {
+                let now = finders[w]!.hits(w, in: b.library).map(\.path), was = shown[w] ?? []
+                #expect(Array(now.prefix(was.count)) == was, "\(w) moved"); #expect(Set(now).count == now.count)
+                if now.count > was.count, !was.isEmpty { grew += 1 }
+                shown[w] = now
+            }
+            if done { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(grew > 0, "control: something turned up late")
+        for w in words { #expect(Set(shown[w]!) == Set(Catalogue.Finder().hits(w, in: b.library).map(\.path)), "\(w): some are missing") }
+    }
 } }

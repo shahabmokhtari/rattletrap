@@ -27,6 +27,7 @@ import Workshop
     private(set) var verdicts: [String: Hearing.Verdict] = [:]
     /// Whether some sounds have not been listened to yet, so a search by likeness may still grow.
     private(set) var isListening = false
+    private(set) var unheard = 0
     @ObservationIgnored private var listening: Task<Void, Never>?
     private let store: URL?
 
@@ -92,11 +93,11 @@ import Workshop
             }
             out.onTermination = { _ in work.cancel() }
         }
-        var found: [Part] = [], unique = Set<String>(), lastShow = ContinuousClock.now
+        var found: [Part] = [], unique = Distinct(), lastShow = ContinuousClock.now
         for await batch in stream {
             found += batch
             guard first else { continue }
-            for p in batch { unique.insert(Self.identity(p)) }
+            for p in batch { _ = unique.insert(p) }
             if ContinuousClock.now - lastShow > .milliseconds(70) {
                 lastShow = .now; count = unique.count
                 if let p = batch.first(where: { $0.title.count > 3 && $0.title.count < 26 }) { passing = p; onPass?(p) }
@@ -104,8 +105,9 @@ import Workshop
         }
         guard !Task.isCancelled else { return }
         if !first {
-            let before = Set(parts.map(Self.identity))
-            newcomers = Self.unique(found.filter { !before.contains(Self.identity($0)) })
+            var before = Distinct()
+            for p in parts { _ = before.insert(p) }
+            newcomers = Self.unique(found.filter { !before.has($0) })
         }
         // Apps that were dropped in from somewhere else are still welcome, as long as they exist.
         let seen = Set(found.map(\.path)), rest = parts.filter { !seen.contains($0.path) }
@@ -205,7 +207,9 @@ import Workshop
             var batches = 0
             while !Task.isCancelled {
                 guard let self else { return }
-                let todo = Array(Self.unique(self.parts).lazy.filter { self.verdicts[$0.path] == nil }.prefix(48))
+                // Everything the catalogue shows. Two apps can share a sound, and it is looked for in both.
+                let left = self.shelves.flatMap(\.parts).filter { self.verdicts[$0.path] == nil }, todo = Array(left.prefix(48))
+                self.unheard = left.count
                 if todo.isEmpty { break }
                 let v = await Self.classify(todo, width: 1, priority: .utility)   // one at a time and behind everything else, but not at the lowest priority: a busy Mac never gets round to that
                 if Task.isCancelled { return }
@@ -244,17 +248,27 @@ import Workshop
     private func adopt(_ found: [Part]) {
         parts = found.sorted { $0.path < $1.path }
         edition += 1
-        count = Set(parts.map(Self.identity)).count
+        count = Self.unique(parts).count
         shelves = Dictionary(grouping: parts, by: \.source)
             .map { Shelf(source: $0.key, parts: Self.unique($0.value).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) }
             .sorted { $0.parts.count != $1.parts.count ? $0.parts.count > $1.parts.count : $0.source.name < $1.source.name }
     }
 
     /// Apps ship the same recording in several formats, and share theirs with each other. One name and one length is one sound.
-    private nonisolated static func identity(_ p: Part) -> String { "\(p.name)|\(Int((p.seconds * 20).rounded()))" }
+    /// Formats differ by a few hundredths of a second in how they end.
+    private struct Distinct {
+        private var lengths: [String: [Double]] = [:]
+        private(set) var count = 0
+        func has(_ p: Part) -> Bool { lengths[p.name]?.contains { abs($0 - p.seconds) < 0.05 } == true }
+        mutating func insert(_ p: Part) -> Bool {
+            guard !has(p) else { return false }
+            lengths[p.name, default: []].append(p.seconds); count += 1
+            return true
+        }
+    }
     private nonisolated static func unique(_ parts: [Part]) -> [Part] {
-        var seen = Set<String>()
-        return parts.filter { seen.insert(identity($0)).inserted }
+        var seen = Distinct()
+        return parts.filter { seen.insert($0) }
     }
 
     private func save() {
