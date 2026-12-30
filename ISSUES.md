@@ -414,3 +414,15 @@ second under abuse, 488 MB; the clean checkout builds without warnings.
 | 240 | Files of a dropped folder that were recorded anew kept their old measurements after a relaunch | Measured again, as in 233 | Test |
 | 241 | With several requests at once, the end of one hid another from Command-Z, or left a Command-Z that did nothing | Each request has an entry of its own, gone when it ends or something newer wins; work orders and dropped sounds too | Tests |
 | 242 | A loose sound edited between launches was not found again by a new work order | Its new size is remembered | Test |
+
+## Round 17
+
+First-time user: nothing blocking or annoying. Designer: nothing embarrassing and nothing real, matters of taste only. Hunter: nothing serious, one small
+bug that an ordinary person would meet. Measured: 115.6 frames a second
+under abuse, 428 MB; idle 0.1 percent, 179 MB; shortcuts and the work order round trip pass; no crash since 152 was fixed.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 243 | The catalogue promised only an app's sounds, though kept ones stay; Help did not say what to type into the grid | Both say so | Seen |
+| 244 | "Try 12 new sounds" could offer sounds that New Sounds had put on the bench already, and then put them on a second key | What is on the bench is not offered | Test |
+| 245 | A maker's folder in Applications with loose sounds beside its apps played only the loose ones when dropped; some system bundles that share a name said they held none | A drop means everything inside it, and a shelf keeps what it has from other places | Tests |

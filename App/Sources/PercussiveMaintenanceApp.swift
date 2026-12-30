@@ -136,7 +136,7 @@ struct ServiceNotes: View {
         (["⌘", "R"], "Record what you play into the groove"),
         (["↑", "↓"], "Tempo, by ten with Shift"),
         (["←", "→"], "Swing"),
-        (["tab"], "Go to the grid below the keys and type into it"),
+        (["tab"], "Go to the grid and put pegs in with the keys"),
         (["⌘", "F"], "Find a sound by name, app or what it sounds like"),
         (["⌘", "Z"], "Take back anything, new sounds too"),
         (["esc"], "Silence, or put a sound back"),

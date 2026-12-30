@@ -1477,7 +1477,7 @@ extension Hands { @MainActor @Suite(.serialized) struct Updates {   // apps and 
         await until(s) { (0..<keyCount).allSatisfy { b.kit.parts[$0] != nil && b.sound($0) != nil && b.stage.parts[$0].landsAt.isFinite && b.stage.parts[$0].looseAt == nil } }
     }
     private func tone(_ s: Double, _ hz: Double) -> [Float] { (0..<Int(s * 48000)).map { Float(sin(2 * .pi * hz * Double($0) / 48000)) * 0.5 * Float(exp(-Double($0) / 48000 * 3)) } }
-    private func write(_ s: Double, _ hz: Double, _ u: URL) throws { try? FileManager.default.removeItem(at: u); let x = tone(s, hz); try Exporter.write(left: x, right: x, to: u) }
+    private func write(_ s: Double, _ hz: Double, _ u: URL) throws { try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true); try? FileManager.default.removeItem(at: u); let x = tone(s, hz); try Exporter.write(left: x, right: x, to: u) }
     private func run(_ tool: String, _ a: [String]) throws { let p = Process(); p.executableURL = URL(fileURLWithPath: tool); p.arguments = a; try p.run(); p.waitUntilExit(); try #require(p.terminationStatus == 0) }
     private func all(_ m: NSMenu) -> [BlockItem] { m.items.flatMap { i -> [BlockItem] in if let s = i.submenu { s.delegate?.menuNeedsUpdate?(s); return all(s) }; return (i as? BlockItem).map { [$0] } ?? [] } }
 
@@ -1731,5 +1731,46 @@ extension Hands { @MainActor @Suite(.serialized) struct Updates {   // apps and 
         #expect(c.state == b.state, "seed \(seed): relaunch: keys \((0..<keyCount).filter { c.kit.parts[$0] != b.kit.parts[$0] }) kept \(c.kit.kept == b.kit.kept) groove \(c.groove == b.groove) scope \(c.scope == b.scope)")
         var steps = 0; while b.pending != nil || b.undo.canUndo, steps < 2000 { b.performUndo(); steps += 1 }
         #expect(b.state == start, "seed \(seed): keys \((0..<keyCount).filter { b.kit.parts[$0] != start.kit.parts[$0] })"); #expect(await settled(b)); #expect(b.state == start)
+    }
+
+    /// Two system bundles that go by one name. Each is dropped on the window.
+    @Test func systemBundlesWithOneName() async throws {
+        let base = "/System/Library/PrivateFrameworks/", roots = ["SiriUI.framework", "AssistantServices.framework"].map { base + $0 }
+        let l = Library(store: nil); await l.look(roots: roots)
+        let all = l.parts.count; try #require(all > 0)
+        for r in roots { let s = await l.strip(URL(fileURLWithPath: r)); #expect(s != nil, "\(r): nothing inside makes a sound"); #expect(l.parts.count == all) }
+    }
+
+    /// A maker's folder in Applications with apps and loose sounds of its own, dropped.
+    @Test func makersFolder() async throws {
+        let mac = try PretendMac(apps: ["Alpha"], sounds: 30); let f = mac.apps.appending(path: "Maker")
+        for i in 0..<2 { try write(0.3, 300 + Double(i) * 200, f.appending(path: "loose\(i).wav")) }
+        for i in 0..<20 { try write(0.3, 200 + Double(i) * 53, f.appending(path: "Synth.app/Contents/Resources/syn\(i).wav")) }
+        let b = mac.bench(); await b.open(); #expect(await settled(b))
+        b.take([f], at: nil); #expect(await until(60) { b.scope != nil }); #expect(await settled(b))
+        let n = b.library.shelves.first { $0.source == b.scope }!.parts.count; #expect(n == 22, "hears only \(n) of the 22 sounds in the folder")
+    }
+
+    /// A folder outside, holding an app that is known and loose files, dropped, relaunched and dropped again.
+    @Test func mixedFolderNextWeek() async throws {
+        let mac = try PretendMac(), a = mac.bench(); for i in 0..<2 { try write(0.3, 300 + Double(i) * 200, mac.apps.appending(path: "loose\(i).wav")) }
+        await a.open(); #expect(await settled(a))
+        a.take([mac.apps], at: nil); #expect(await until(60) { a.scope?.name == "Apps" }); #expect(await settled(a))
+        let first = a.library.shelves.first { $0.source.name == "Apps" }!.parts.count; #expect(await until(90) { !a.library.isListening }); a.rememberNow(); try await Task.sleep(for: .seconds(2))
+        let b = mac.bench(); await b.open(); #expect(await settled(b))
+        b.use(only: nil); #expect(await until(30) { b.scope == nil }); b.take([mac.apps], at: nil); #expect(await until(60) { b.scope != nil }); #expect(await settled(b))
+        let again = b.library.shelves.first { $0.source == b.scope }!.parts.count; #expect(again == first, "first \(first), now \(again)")
+    }
+
+    /// A new app is installed. After the next launch Return is pressed a few times, and then the offer is taken.
+    @Test(arguments: [0, 1, 3]) func newcomersAlreadyThere(returns: Int) async throws {
+        let mac = try PretendMac(sounds: 60), a = mac.bench(); await a.open(); #expect(await settled(a)); #expect(await until(120) { !a.library.isListening }); a.rememberNow(); try await Task.sleep(for: .seconds(2))
+        try mac.install("Fresh", sounds: 30, seed: 77)
+        let b = mac.bench(); await b.open(); #expect(await settled(b)); #expect(await until(120) { !b.library.isListening })
+        for _ in 0..<returns { let was = b.kit; b.newParts(); #expect(await until(30) { b.kit.parts != was.parts && b.pending == nil }); #expect(await settled(b)) }
+        func doubles() -> [String] { Dictionary(grouping: b.kit.parts.map { $0!.path }, by: { $0 }).filter { $0.value.count > 1 }.map { ($0.key as NSString).lastPathComponent } }
+        let there = Set(b.kit.parts.map { $0!.path }), offer = b.offer; #expect(doubles().isEmpty, "control")
+        b.tryNewcomers(); #expect(await settled(b))
+        #expect(offer.allSatisfy { !there.contains($0.path) }, "offers as new what is on the bench"); #expect(doubles().isEmpty, "one sound on two keys: \(doubles())")
     }
 } }

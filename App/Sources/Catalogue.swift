@@ -83,7 +83,7 @@ struct Catalogue: View {
             if query.allSatisfy(\.isWhitespace) { shelves } else if found.isEmpty { nothing } else { results(found) }
 
             Text(bench.library.isListening && !query.allSatisfy(\.isWhitespace) ? "Still sorting \(max(1, bench.library.unheard).formatted()) sounds by what they sound like. More may turn up."
-                 : "Open a source and pick a sound to hear it, then press the key it should live on. Drop an app on the window to use only its sounds.")
+                 : "Open a source and pick a sound to hear it, then press the key it should live on. Drop an app on the window to use only its sounds and the ones you keep.")
                 .font(.system(size: 12)).lineSpacing(2).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16).padding(.vertical, 12)
         }

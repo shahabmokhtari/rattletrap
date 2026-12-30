@@ -558,7 +558,11 @@ import Workshop
     }
 
     /// Sounds from newly installed apps, as soon as it is clear that they are not somebody talking.
-    var newcomers: [Part] { library.newcomers.filter { library.verdicts[$0.path] != nil && !library.talks($0) } }
+    var newcomers: [Part] {
+        guard !library.newcomers.isEmpty else { return [] }
+        let here = Set(kit.parts.compactMap { $0?.path })   // New Sounds may have brought some already
+        return library.newcomers.filter { library.verdicts[$0.path] != nil && !library.talks($0) && !here.contains($0.path) }
+    }
 
     /// As many of them as are tried at a time, and as there is room for.
     var offer: [Part] { Array(newcomers.prefix(min(12, max(1, keyCount - kit.kept.count)))) }

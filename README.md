@@ -23,7 +23,7 @@ hear was already on your computer.
 | Command-R | Record what you play into the groove |
 | Option-Command-1 to 5 | Mute a row, as does a click on its name |
 | Arrow keys | Tempo (up, down) and swing (left, right) |
-| Tab | Move to the grid below the keys and type into it |
+| Tab | Move to the grid and put pegs in with the keys |
 | Command-L, Command-F | The catalogue of every sound found; search by name, app or likeness ("bell", "water") |
 | Command-S, Command-E | Save a work order, export audio (WAV or M4A) |
 | Command-Z | Undo anything |

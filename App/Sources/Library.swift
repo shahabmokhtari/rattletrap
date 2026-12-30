@@ -129,20 +129,20 @@ import Workshop
     /// Adds the contents of one dropped app or folder. Returns its shelf, or nil if nothing in it makes a sound.
     func strip(_ url: URL) async -> Shelf? {
         let path = url.resolvingSymlinksInPath().path
-        // Whoever drops something again may have put more into it.
-        let shelf = shelves.first { $0.source.path == path }, before = parts.filter { $0.source.path == path }
-        let known = Dictionary(before.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
-        // Folders inside it may be shelves of their own.
-        let others = shelf == nil ? [] : Set(parts.filter { $0.source.path != path }.map(\.path)).subtracting(before.map(\.path))
+        // Whoever drops something again may have put more into it. A shelf can hold sounds from other places too, and those stay.
+        let inside = parts.filter { $0.path.hasPrefix(path + "/") }
+        let shelf = shelves.first { $0.source.path == path } ?? inside.first { $0.source.path == path }.flatMap { p in shelves.first { $0.source == p.source } }
+        let before = inside.filter { $0.source == shelf?.source }
+        let known = Dictionary(inside.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         let source = shelf?.source ?? Source(name: url.deletingPathExtension().lastPathComponent, path: path, isApp: url.pathExtension == "app")
         let found = await Task.detached(priority: .userInitiated) { () -> [Part] in
-            let files = Prospector.list(path).filter { !others.contains($0.path) }
+            let files = Prospector.list(path)
             return await withTaskGroup(of: [Part].self) { group in
                 let slice = max(1, files.count / 24 + 1)
                 for start in stride(from: 0, to: files.count, by: slice) {
                     group.addTask {
                         files[start..<min(files.count, start + slice)].compactMap { f in
-                            if let p = known[f.path], p.bytes == f.bytes { return p }
+                            if var p = known[f.path], p.bytes == f.bytes { p.source = source; return p }
                             return Analyzer.analyze(path: f.path).map { let p = Part(path: f.path, bytes: f.bytes, source: source, features: $0); _ = p.title; return p }
                         }
                     }
@@ -154,7 +154,7 @@ import Workshop
         let sorted = found.sorted { $0.path < $1.path }
         if sorted == before.sorted(by: { $0.path < $1.path }), sorted.allSatisfy({ known[$0.path]?.bytes == $0.bytes }) { return shelf }
         for p in sorted where known[p.path].map({ $0.bytes != p.bytes }) == true { verdicts[p.path] = nil }
-        adopt(parts.filter { $0.source != source } + sorted)
+        adopt(parts.filter { $0.source != source || !$0.path.hasPrefix(path + "/") } + sorted)
         save()
         return shelves.first { $0.source == source }
     }
