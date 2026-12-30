@@ -284,3 +284,29 @@ new sounds arrive 0.2 s after Return, even with the Mac under heavy load from ot
 | 178 | A sound that landed late wiped a newer message (own finding, from a failing test) | Only playing by hand does | Test |
 
 The hunter's random sequences of 60 actions (sounds, undo, orders, drops, recording) are now part of the tests.
+
+## Round 10
+
+First-time user: nothing blocking. Designer: nothing embarrassing. Bug hunt: nothing serious, but real small ones, so another round follows.
+Measured: 117.6 frames a second under abuse, 437 MB.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 179 | A disc in the catalogue turned four times too fast for a long sound, against the app's own promise that one turn is the sound | The turn and the sound now share one length | Test, seen |
+| 180 | After placing a sound its disc went on turning, and the sound itself went on for up to ten seconds over the new one | Both end when it is placed or put back | Test, seen |
+| 181 | Searching "water" showed "like an aircraft or wa…", cut off just before the reason | What was searched for comes first | Seen |
+| 182 | Copies of a sound look alike, and only Help said so | The headline says "copy 2" | Seen |
+| 183 | New discs were see-through for a few frames as they arrived | Solid three times sooner | Seen |
+| 184 | After New Sounds the resting pointer kept the word, so the tip about Command-Z was never shown | New sounds have the word | Seen |
+| 185 | Command-Z did nothing while the caret was in an empty search field | With nothing typed to take back, it goes to the bench | Test |
+| 186 | VoiceOver could not put a held sound on a key; with the grid in focus, neither could the keyboard | Every way of pressing a key now does the same | Tests |
+| 187 | Picking a sound whose file has gone kept the audio engine awake | It wakes only when there is something to play | Test |
+| 188 | A second click on the picked row did not play it again. The first repair, a tap gesture, did nothing: the list swallows it | The mouse press itself is watched | Seen |
+| 189 | A row dropped back on its own list was probably placed and kept | Sounds already known are ignored there | By reading |
+| 190 | Menu commands stayed live under the Save panel | They wait; only Help and Quit do not | Test |
+| 191 | A tempo change right after an undo could not itself be undone | An undo ends the run of changes | Test |
+| 192 | A click on the grid before the first sounds had landed left an undo step that did nothing | It waits until the bench is ready | Test |
+| 193 | A failed export showed "avfaudio error -54" | It names the file and the folder, and says what to do | By reading |
+| 194 | `test.sh` could hide a failure behind messages from macOS itself | Filtered | Seen |
+
+Not changed: with a first-run library New Sounds can take a second on a very busy Mac; on a sorted one it took 0.1 to 0.2 s, ten times out of ten.

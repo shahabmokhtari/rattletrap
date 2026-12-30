@@ -8,7 +8,7 @@ struct Catalogue: View {
     @State private var selection: String?
     /// How often the picked sound was asked for again.
     @State private var again = 0
-    @State private var pickedAt = Date.distantPast
+    @State private var clicks: Any?
     @State private var open: Set<String> = []
     @FocusState private var isSearching: Bool
     @FocusState private var isListing: Bool
@@ -89,9 +89,16 @@ struct Catalogue: View {
             let known = Set(bench.library.parts.map(\.path)), new = urls.filter { !known.contains($0.path) }
             bench.take(new, at: nil); return !new.isEmpty
         }
-        .onAppear { isSearching = true }
+        .onAppear {
+            isSearching = true
+            // The list only speaks up when another row is picked. A second click asks to hear this one again.
+            clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in
+                MainActor.assumeIsolated { if Self.isOnPickedRow(e), let held = bench.held { again += 1; bench.audition(held) } }
+                return e
+            }
+        }
         .onChange(of: bench.searches) { isSearching = true }
-        .onDisappear { bench.held = nil; bench.isTyping = false }
+        .onDisappear { bench.held = nil; bench.isTyping = false; if let clicks { NSEvent.removeMonitor(clicks) }; clicks = nil }
         // Back in the search field, keys are letters again, so nothing may still be waiting for one.
         .onChange(of: isSearching) { _, on in bench.isTyping = on; if on { bench.held = nil } }
         .onChange(of: selection) { _, id in pick(id) }
@@ -109,9 +116,15 @@ struct Catalogue: View {
 
     private func close() { bench.isCatalogueOpen = false }
 
+    private static func isOnPickedRow(_ e: NSEvent) -> Bool {
+        var v = e.window?.contentView.flatMap { $0.hitTest($0.superview?.convert(e.locationInWindow, from: nil) ?? e.locationInWindow) }
+        while let w = v, !(w is NSTableView) { v = w.superview }
+        guard let table = v as? NSTableView, table.selectedRow >= 0 else { return false }
+        return table.row(at: table.convert(e.locationInWindow, from: nil)) == table.selectedRow
+    }
+
     private func pick(_ id: String?) {
         guard let id, let part = bench.library.parts.first(where: { $0.path == id }) else { return }
-        pickedAt = .now
         bench.held = part
         bench.audition(part)
     }
@@ -174,12 +187,6 @@ struct Catalogue: View {
         }
         .listRowBackground(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isPicked ? Color.ink : .clear).padding(.horizontal, 10))
         .help(p.fileName)
-        .contentShape(Rectangle())
-        // The list only speaks up when another row is picked. A second click asks to hear this one again.
-        .simultaneousGesture(TapGesture().onEnded {
-            guard selection == p.path, bench.held == p, Date.now.timeIntervalSince(pickedAt) > 0.35 else { return }
-            again += 1; pickedAt = .now; bench.audition(p)
-        })
         .draggable(URL(fileURLWithPath: p.path))
         .contextMenu {
             Button("Use Only \(p.source.name)") { bench.use(only: p.source) }
