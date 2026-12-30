@@ -15,6 +15,7 @@ hear was already on your computer.
 2. **Press Space.** The machine plays a groove with your sounds.
 3. **Press Return** for new sounds, **Shift-Return** for a new groove.
 4. **Drop an app on the window** to hear only that app. Mail has four sounds, and they make a fine drum kit.
+5. **Rest the pointer on a hole** in the grid: it says which sound a peg there plays, or would play.
 
 | Keys | |
 |---|---|
@@ -42,7 +43,7 @@ The app runs on macOS 15 or later. It was built with Xcode 27.2, the only versio
 ```
 
 The app lands in `build/Release/Percussive Maintenance.app`. Or open `PercussiveMaintenance.xcodeproj` and press Run.
-`./test.sh` runs all the tests in about a minute, once built. The project file is generated from `project.yml` with
+`./test.sh` runs all the tests in about two minutes, once built. The project file is generated from `project.yml` with
 [XcodeGen](https://github.com/yonaskolb/XcodeGen), which you need only if you add files.
 
 | Folder | |
@@ -64,7 +65,8 @@ The app lands in `build/Release/Percussive Maintenance.app`. Or open `Percussive
 - **It depends on what is installed.** A Mac without iMovie, GarageBand or Office has fewer and plainer sounds.
 - **Names come from file names.** The app tidies them, but `Cr Out 5 Zakb` stays a mystery.
 - **"Sounds like" is a guess**, and sometimes a funny one.
-- **The first launch works hard**: a few seconds of searching, then about a minute of quiet listening in the background.
+- **The first launch works hard**: a few seconds of searching, then about a minute of
+  quiet listening in the background, or longer while the Mac is busy with something else.
 - **Nobody has listened to it yet.** It was built and measured unattended.
 - It is signed for local use only, so another Mac will warn about it.
 

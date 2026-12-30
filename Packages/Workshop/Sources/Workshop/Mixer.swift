@@ -24,7 +24,7 @@ public final class Mixer: @unchecked Sendable {
     public static let auditionKey = keyCount
     static let slotCount = keyCount + 1
 
-    private enum Op: UInt8 { case load, strike, cell, start, stop, tempo, swing, hush, mutes }
+    private enum Op: UInt8 { case load, strike, cell, start, stop, tempo, swing, hush, quiet, mutes }
     private struct Command: BitwiseCopyable {
         var op: Op
         var a = 0, b = 0
@@ -121,6 +121,8 @@ public final class Mixer: @unchecked Sendable {
     public func stop() { send(Command(op: .stop)) }
     /// Fades every ringing sound.
     public func hush() { send(Command(op: .hush)) }
+    /// Ends what one key is sounding, without a click.
+    public func quiet(_ key: Int) { send(Command(op: .quiet, a: key)) }
 
     @discardableResult private func send(_ c: Command) -> Bool { commands.push(c) }
 
@@ -213,6 +215,8 @@ public final class Mixer: @unchecked Sendable {
         case .mutes: mutes = c.a
         case .hush:
             for v in 0..<Mixer.voiceCount where voices[v].ptr != nil { voices[v].fading = true }
+        case .quiet:
+            for v in 0..<Mixer.voiceCount where voices[v].ptr != nil && voices[v].key == c.a { voices[v].fading = true }
         }
     }
 

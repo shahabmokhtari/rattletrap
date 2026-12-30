@@ -90,6 +90,17 @@ import Testing
         return (out, events)
     }
 
+    /// A long sound tried in the catalogue ends when it is put on a key, and takes nothing else with it.
+    @Test func oneKeyCanBeQuieted() {
+        let m = Mixer(), long = [Float](repeating: 0.5, count: Int(rate) * 2)
+        m.load(long, key: Mixer.auditionKey); m.strike(Mixer.auditionKey)
+        #expect(rms(run(m, seconds: 0.2).0.suffix(2000)) > 0.1)
+        m.quiet(5)
+        #expect(rms(run(m, seconds: 0.2).0.suffix(2000)) > 0.1, "another key's silence ended it")
+        m.quiet(Mixer.auditionKey)
+        #expect(rms(run(m, seconds: 0.6).0.suffix(2000)) < 0.001)
+    }
+
     @Test(arguments: [64, 256, 1000])
     func hitsLandOnTheExactSample(block: Int) {
         let m = Mixer(); m.load(Self.click, key: 30)
@@ -223,5 +234,14 @@ import Testing
             let ps = f.keyRange.compactMap { kit.parts[$0] }
             for (i, a) in ps.enumerated() { for b in ps[(i + 1)...] { #expect(!a.features.isSameSound(as: b.features)) } }
         }
+    }
+
+    /// The disc in the catalogue turns once while its sound is heard. The length is known before the file is read.
+    @Test(arguments: [0.3, 4.0, 14.0]) func oneTurnIsTheWholeSound(seconds: Double) throws {
+        let dir = try TempDir(); defer { dir.remove() }
+        let part = try dir.part("s.wav", silence(0.1) + tone(330, seconds: seconds, decay: 0.2))
+        let heard = try #require(Machinist.original(part)).seconds
+        #expect(abs(Machinist.originalSeconds(part) - heard) < 0.03, "turns for \(Machinist.originalSeconds(part)) s, heard for \(heard) s")
+        #expect(heard <= 10)
     }
 }

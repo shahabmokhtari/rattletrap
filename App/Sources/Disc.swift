@@ -58,7 +58,7 @@ struct Disc: View {
     }
 }
 
-/// The disc of any sound on this Mac, cut when it is first looked at. Turns once when `turns` changes.
+/// The disc of any sound on this Mac, cut when it is first looked at. Turns once, for as long as its sound lasts, when `turns` changes.
 /// It is bare metal: a sound gets its colour, and its final cut, from the row it is put on.
 struct SoundDisc: View {
     var part: Part
@@ -66,12 +66,18 @@ struct SoundDisc: View {
     var turns = 0
     var isInverted = false
     @State private var cut: Cam?
-    @State private var angle = 0.0
+    @State private var started: Date?
 
     var body: some View {
         ZStack {
             if let cut {
-                Disc(cam: cut, metal: isInverted ? .bed.mix(with: .ink, by: 0.18) : .ink.mix(with: .bed, by: 0.30)).rotationEffect(.degrees(angle)).transition(.opacity)
+                let disc = Disc(cam: cut, metal: isInverted ? .bed.mix(with: .ink, by: 0.18) : .ink.mix(with: .bed, by: 0.30))
+                Group {
+                    // By the clock, since a running animation cannot be relied on to stop when it should.
+                    if let started {
+                        TimelineView(.animation) { t in disc.rotationEffect(.degrees(360 * min(1, max(0, t.date.timeIntervalSince(started) / Machinist.originalSeconds(part))))) }
+                    } else { disc }
+                }.transition(.opacity)
             } else {
                 Circle().fill(Color.ink.opacity(0.12)).padding(size * 0.3)
             }
@@ -86,14 +92,12 @@ struct SoundDisc: View {
             let made = await Cutter.shared.cut(part)
             if !Task.isCancelled { cut = made }
         }
-        .onChange(of: turns) { turn() }
-        .onAppear { if turns > 0 { turn() } }
-    }
-
-    private func turn() {
-        guard !Comfort.isCalm else { return }
-        angle = 0
-        withAnimation(.linear(duration: max(0.2, min(10, part.features.duration - part.features.onset)))) { angle = 360 }
+        .task(id: turns) {
+            guard turns > 0, !Comfort.isCalm else { started = nil; return }
+            started = .now
+            try? await Task.sleep(for: .seconds(Machinist.originalSeconds(part)))
+            if !Task.isCancelled { started = nil }
+        }
     }
 }
 

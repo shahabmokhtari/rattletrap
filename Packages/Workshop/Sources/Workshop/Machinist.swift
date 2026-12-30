@@ -118,12 +118,21 @@ public enum Machinist {
         return Machined(samples: x, cam: cam, ratio: ratio)
     }
 
+    /// The most of a sound that is played in the catalogue.
+    static let longest = 10.0
+
+    /// How long `original` will play, without reading the file.
+    public static func originalSeconds(_ part: Part) -> Double {
+        // The measured length leaves out the silence at both ends. The length of a long file does not.
+        max(0.01, part.length.map { min(longest, $0) - part.features.onset } ?? part.features.duration)
+    }
+
     /// The whole sound as its app would play it, for listening in the catalogue.
     public static func original(_ part: Part) -> Machined? {
-        guard let (raw, rawRate) = AudioIO.mono(part.path, seconds: 10) else { return nil }
+        guard let (raw, rawRate) = AudioIO.mono(part.path, seconds: longest) else { return nil }
         let start = min(raw.count - 1, max(0, Int(part.features.onset * rawRate)))
-        var x = AudioIO.resample(Array(raw[start...]), ratio: rawRate / rate)
-        fade(&x, seconds: 10, tail: 0.05)
+        var x = AudioIO.resample(Array(raw[start...].prefix(max(64, Int(originalSeconds(part) * rawRate)))), ratio: rawRate / rate)
+        fade(&x, seconds: longest, tail: 0.05)
         level(&x, for: .tones)
         return Machined(samples: x, cam: Cam.cut(from: x), ratio: 1)
     }

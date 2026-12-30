@@ -6,6 +6,9 @@ struct Catalogue: View {
     @Bindable var bench: Bench
     @State private var query = ""
     @State private var selection: String?
+    /// How often the picked sound was asked for again.
+    @State private var again = 0
+    @State private var pickedAt = Date.distantPast
     @State private var open: Set<String> = []
     @FocusState private var isSearching: Bool
     @FocusState private var isListing: Bool
@@ -81,7 +84,11 @@ struct Catalogue: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Color.drawer)
         .overlay(alignment: .leading) { Rectangle().fill(.black.opacity(0.18)).frame(width: 1) }
-        .dropDestination(for: URL.self) { urls, _ in bench.take(urls, at: nil); return !urls.isEmpty }
+        .dropDestination(for: URL.self) { urls, _ in
+            // A row let go over its own list was not brought here.
+            let known = Set(bench.library.parts.map(\.path)), new = urls.filter { !known.contains($0.path) }
+            bench.take(new, at: nil); return !new.isEmpty
+        }
         .onAppear { isSearching = true }
         .onChange(of: bench.searches) { isSearching = true }
         .onDisappear { bench.held = nil; bench.isTyping = false }
@@ -104,6 +111,7 @@ struct Catalogue: View {
 
     private func pick(_ id: String?) {
         guard let id, let part = bench.library.parts.first(where: { $0.path == id }) else { return }
+        pickedAt = .now
         bench.held = part
         bench.audition(part)
     }
@@ -146,15 +154,16 @@ struct Catalogue: View {
         guard !words.isEmpty, let r = bench.library.verdicts[p.path]?.resembles else { return nil }
         let app = "\(p.name) \(p.source.name)".lowercased()
         guard !words.allSatisfy({ app.contains($0) }), let hit = r.first(where: { l in words.contains { Plain.searchable(l).contains($0) } }) else { return nil }
-        // The name on the bench says what it sounds like most. This must not seem to say otherwise.
-        let first = r[0] == hit ? "" : "\(Plain.words(r[0])) or "
-        return "\(p.source.name), like \(first)\(Plain.words(hit))"
+        // The word that was looked for comes first, where it cannot be cut off. What it sounds like most
+        // is there too, since that is what the bench says.
+        let asked = Plain.words(hit), most = Plain.words(r[0])
+        return "\(p.source.name), like \(asked)\(most == asked ? "" : " or \(most)")"
     }
 
     private func row(_ p: Part, showsSource: Bool) -> some View {
         let isPicked = selection == p.path, soft = isPicked ? Color.bed.opacity(0.85) : .inkSoft
         return HStack(spacing: 8) {
-            SoundDisc(part: p, size: 26, turns: isPicked ? 1 : 0, isInverted: isPicked)
+            SoundDisc(part: p, size: 26, turns: isPicked ? 1 + again : 0, isInverted: isPicked)
             VStack(alignment: .leading, spacing: 1) {
                 Text(p.title).foregroundStyle(isPicked ? Color.bed : .ink).lineLimit(1).truncationMode(.middle)
                 if showsSource { Text(reason(p) ?? "From \(p.source.name)").font(.system(size: 11)).foregroundStyle(soft).lineLimit(1) }
@@ -165,6 +174,12 @@ struct Catalogue: View {
         }
         .listRowBackground(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isPicked ? Color.ink : .clear).padding(.horizontal, 10))
         .help(p.fileName)
+        .contentShape(Rectangle())
+        // The list only speaks up when another row is picked. A second click asks to hear this one again.
+        .simultaneousGesture(TapGesture().onEnded {
+            guard selection == p.path, bench.held == p, Date.now.timeIntervalSince(pickedAt) > 0.35 else { return }
+            again += 1; pickedAt = .now; bench.audition(p)
+        })
         .draggable(URL(fileURLWithPath: p.path))
         .contextMenu {
             Button("Use Only \(p.source.name)") { bench.use(only: p.source) }

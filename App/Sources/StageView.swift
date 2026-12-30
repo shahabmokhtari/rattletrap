@@ -118,10 +118,8 @@ final class StageNSView: MTKView {
         if let key = KeyMap.index[e.keyCode] {
             guard !e.isARepeat else { return true }
             if bench.isRecording { region = .bed }
-            if focused, region == .rail, mods.isEmpty { enter(key); return true }
-            if mods == .shift { bench.swap(key) } else if mods == .option { bench.toggleKept(key) } else if let part = bench.held {
-                bench.held = nil; bench.mount(part, on: key)
-            } else { bench.strike(key) }
+            if focused, region == .rail, mods.isEmpty, bench.held == nil { enter(key); return true }
+            if mods == .shift { bench.swap(key) } else if mods == .option { bench.toggleKept(key) } else { bench.press(key) }
             return true
         }
         switch Int(e.keyCode) {
@@ -208,8 +206,9 @@ final class StageNSView: MTKView {
         lastTouched = t
         switch t {
         case .well(let k):
-            if let part = bench.held { bench.held = nil; bench.mount(part, on: k) } else if e.modifierFlags.contains(.shift) { bench.swap(k) } else if e.modifierFlags.contains(.option) { bench.toggleKept(k) } else { bench.strike(k) }
+            if bench.held != nil { bench.press(k) } else if e.modifierFlags.contains(.shift) { bench.swap(k) } else if e.modifierFlags.contains(.option) { bench.toggleKept(k) } else { bench.press(k) }
         case .hole(let l, let s):
+            guard bench.isReady else { return }
             bench.undo.beginUndoGrouping()
             painting = bench.stage.pegs[l][s] == nil
             togglePeg(l, s)
@@ -320,7 +319,7 @@ final class StageNSView: MTKView {
     // MARK: VoiceOver
 
     private lazy var wells: [BenchElement] = (0..<keyCount).map { k in
-        let e = BenchElement(role: .button, parent: self) { [weak self] in self?.bench.strike(k) }
+        let e = BenchElement(role: .button, parent: self) { [weak self] in self?.bench.press(k) }
         e.setAccessibilityCustomActions([
             NSAccessibilityCustomAction(name: "Swap for another") { [weak self] in self?.bench.swap(k); return true },
             NSAccessibilityCustomAction(name: "Keep or release") { [weak self] in self?.bench.toggleKept(k); return true },

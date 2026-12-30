@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import AVFoundation
 import Foundation
@@ -860,5 +861,123 @@ import Workshop
         v.pointAgain()   // the window does this whenever something is undone
         #expect(!b.isPointingAtRoom, "says 'Click for a peg' over a peg that a click would take away")
         w.contentView = nil
+    }
+}
+
+nonisolated(unsafe) var fakeKey: NSWindow?
+extension NSApplication { @objc dynamic var pretendKeyWindow: NSWindow? { fakeKey } }
+
+/// Mouse, keyboard, menus and VoiceOver must all mean the same thing.
+@MainActor @Suite(.serialized) struct Hands {
+    private func swizzle() {
+        let a = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.keyWindow))!, b = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.pretendKeyWindow))!
+        method_exchangeImplementations(a, b)
+    }
+    private func item(_ m: NSMenu, _ key: String, _ mods: NSEvent.ModifierFlags = .command) -> BlockItem? {
+        for i in m.items { if let s = i.submenu, let f = item(s, key, mods) { return f }; if let b = i as? BlockItem, b.keyEquivalent == key, b.keyEquivalentModifierMask == mods { return b } }
+        return nil
+    }
+    private func window(_ v: NSView) -> NSWindow {
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 800), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+        w.contentView = v; return w
+    }
+
+    // Caret in the search field, New Sounds clicked with the mouse, Command-Z.
+    @Test func undoWithTheCaretInTheSearchField() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        let menu = MainMenu.make(bench: b, notes: {}), undo = try #require(item(menu, "z"))
+        #expect(undo.validateMenuItem(undo) == false, "control: nothing to undo yet")
+        let before = b.kit; b.newParts(); #expect(await until { b.kit != before && b.undo.canUndo })
+        #expect(undo.validateMenuItem(undo), "control: undo offered with no field focused")
+        let host = NSHostingController(rootView: BenchView(bench: b))
+        let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1180, height: 800), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+        w.contentViewController = host; w.setContentSize(NSSize(width: 1180, height: 800)); w.orderBack(nil)
+        swizzle(); fakeKey = w; defer { swizzle(); fakeKey = nil; w.contentViewController = nil; w.orderOut(nil) }
+        #expect(NSApp.keyWindow === w)
+        b.findASound()
+        let real = await until(6) { w.firstResponder is NSText }
+        if !real {
+            let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 24)); w.contentView!.addSubview(f); w.makeFirstResponder(f)
+        }
+        #expect(w.firstResponder is NSText, "control: a field has the caret")
+        #expect(undo.validateMenuItem(undo), "Command-Z is dead while the caret is in the empty search field; hint says: \(b.hint ?? "-")")
+    }
+
+    @Test func voiceOverPlacesAHeldSound() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        let v = StageNSView(bench: b), w = window(v); defer { w.contentView = nil }
+        let on = Set(b.kit.parts.compactMap { $0?.path }), p = try #require(b.library.parts.first { !on.contains($0.path) })
+        b.held = p
+        let well = try #require(v.accessibilityChildren()?[14] as? BenchElement)
+        #expect(well.accessibilityPerformPress())
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(b.kit.parts[14] == p, "press played the old sound; still held: \(b.held != nil)")
+    }
+
+    @Test func aHoleClickedBeforeTheBenchIsReady() async throws {
+        let mac = try PretendMac(), b = mac.bench()
+        let v = StageNSView(bench: b), w = window(v); defer { w.contentView = nil }
+        v.setFrameSize(NSSize(width: 1180, height: 800))
+        let c = v.plan.hole(0, 4), at = v.convert(NSPoint(x: c.x, y: c.y), to: nil)
+        func e(_ t: NSEvent.EventType) -> NSEvent { NSEvent.mouseEvent(with: t, location: at, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+        v.mouseDown(with: e(.leftMouseDown)); v.mouseUp(with: e(.leftMouseUp))
+        await b.open()
+        #expect(!b.undo.canUndo, "an undo step that does nothing: \(b.undo.undoMenuItemTitle)")
+    }
+
+    @Test func aPaintedRowIsOneStep() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open(); b.clearGroove()
+        let v = StageNSView(bench: b), w = window(v); defer { w.contentView = nil }
+        v.setFrameSize(NSSize(width: 1180, height: 800))
+        func e(_ t: NSEvent.EventType, _ s: Int) -> NSEvent { let c = v.plan.hole(1, s); return NSEvent.mouseEvent(with: t, location: v.convert(NSPoint(x: c.x, y: c.y), to: nil), modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+        v.mouseDown(with: e(.leftMouseDown, 0)); for s in 1..<8 { v.mouseDragged(with: e(.leftMouseDragged, s)) }; v.mouseUp(with: e(.leftMouseUp, 7))
+        let full = b.state; #expect(b.groove.lanes[1].compactMap { $0 }.count == 8)
+        b.performUndo(); #expect(b.groove.isEmpty); b.performRedo(); #expect(b.state == full)
+    }
+
+    // Through the real key monitor.
+    @Test func theGridByKeyboard() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open(); b.clearGroove()
+        let v = StageNSView(bench: b), w = window(v); defer { w.contentView = nil }
+        w.makeFirstResponder(v); try await Task.sleep(for: .milliseconds(100))
+        func press(_ code: UInt16, _ mods: NSEvent.ModifierFlags = []) { NSApp.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: code)!) }
+        press(48); try #require(b.stage.cursor != nil, "events do not reach the monitor")
+        press(18); press(19)   // 1 and 2: tones
+        #expect(b.groove[.tones, 0]?.key == 0); #expect(b.groove[.tones, 1]?.key == 1); #expect(b.stage.cursor! == (0, 2))
+        press(123); press(51); #expect(b.groove[.tones, 1] == nil, "delete")
+        press(125); press(36); #expect(b.groove[.ticks, 1] != nil, "return places a peg"); press(36); #expect(b.groove[.ticks, 1] == nil)
+        press(126); press(126); #expect(b.stage.cursor!.lane == 4)
+        press(48, .shift); let n = b.groove; press(18); #expect(b.groove == n, "back on the bench")
+        let t = b.groove.tempo; press(126); #expect(b.groove.tempo == t + 1)
+        // Grid focused, then a sound is picked and the keyboard comes back to the stage.
+        press(48); b.held = b.library.parts[3]; press(20)
+        #expect(b.held == nil && b.kit.parts[2] == b.library.parts[3], "a held sound goes to the key, not into the grid")
+    }
+
+    @Test func redoAfterATempoChangeMerged() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        b.setTempo(100); try await Task.sleep(for: .seconds(1.2)); b.setTempo(120); b.performUndo(); #expect(b.groove.tempo == 100)
+        b.setTempo(101)
+        #expect(!b.undo.canRedo, "a new change leaves an old redo"); b.performUndo(); #expect(b.groove.tempo == 100, "one undo goes to \(b.groove.tempo)")
+    }
+
+    @Test func commandsUnderASheet() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        let menu = MainMenu.make(bench: b, notes: {})
+        let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false), s = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false; s.isReleasedWhenClosed = false; w.orderBack(nil); w.beginSheet(s) { _ in }
+        #expect(w.attachedSheet === s)
+        let on = menu.items.compactMap(\.submenu).flatMap(\.items).compactMap { $0 as? BlockItem }.filter { !$0.keyEquivalent.isEmpty && $0.validateMenuItem($0) }.map(\.title)
+        #expect(on == ["Service Notes"])   // help may be read at any time
+        w.endSheet(s); w.orderOut(nil)
+    }
+
+    @Test func aSoundThatIsGoneWakesNothing() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        try #require(await until(40) { !b.audio.isRunning }, "control: the engine sleeps when nothing plays")
+        let p = b.library.parts[0]; try FileManager.default.removeItem(atPath: p.path)
+        b.held = p; b.audition(p)
+        #expect(await until(5) { b.notice?.isProblem == true })
+        #expect(!b.audio.isRunning)
     }
 }

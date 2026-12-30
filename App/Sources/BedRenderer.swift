@@ -193,7 +193,7 @@ import Workshop
             var zoom: Float = 1, alpha: Float = 1, lift: Float = 0, wobble: Float = 0, raised: Float = 0
             if toGo > 0, !calm {
                 let f = Float(toGo / drop)
-                zoom = 1 + 0.17 * f * (2 - f) * f; lift = f; alpha = min(1, (1 - f) * 14)   // metal is never glass: the old disc is gone by now
+                zoom = 1 + 0.17 * f * (2 - f) * f; lift = f; alpha = min(1, (1 - f) * 40)   // metal is never glass: the old disc is gone by now
             } else if !calm {
                 let s = Float(-toGo)
                 lift = exp(-s * 11) * abs(sin(s * 17)) * 0.35

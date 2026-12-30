@@ -182,7 +182,8 @@ struct Nameplate: View {
     private func describe(_ plate: Bench.Plate) -> String {
         let p = plate.part, key = plate.key
         var s = "From \(p.source.name)"
-        if let r = bench.library.verdicts[p.path]?.resembles.first { s += ", sounds like \(Plain.words(r))" }
+        // One sound on several keys looks the same on each, so say it before anyone wonders.
+        if plate.copy > 0 { s += ", copy \(plate.copy + 1)" } else if let r = bench.library.verdicts[p.path]?.resembles.first { s += ", sounds like \(Plain.words(r))" }
         if let hz = Machinist.note(forKey: key), let ratio = plate.ratio {
             let played = Double(p.features.pitch) * ratio
             s += ", tuned to \(Self.note(played > 0 ? played : hz))"

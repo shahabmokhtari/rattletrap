@@ -55,7 +55,13 @@ import Workshop
     /// Counts requests to search, so that the field can take the caret each time.
     private(set) var searches = 0
     /// A sound picked in the catalogue, waiting for a key.
-    var held: Part? { didSet { stage.isPlacing = held != nil } }
+    var held: Part? {
+        didSet {
+            stage.isPlacing = held != nil
+            // Placed or put back: it has been heard, and would only sound over what comes next.
+            if held == nil, oldValue != nil { audio.mixer.quiet(Mixer.auditionKey) }
+        }
+    }
     /// Whether the user chose what the nameplate shows, or the machine did by playing it.
     private(set) var isShownByHand = false
     @ObservationIgnored private var isTrying = false
@@ -284,12 +290,13 @@ import Workshop
     }
 
     func audition(_ part: Part) {
-        audio.wake()
         let mixer = audio.mixer
         Task {
             guard let m = await Task.detached(operation: { Machinist.original(part) }).value else {
                 say(.problem(part.title, "\(part.fileName) could not be read."), for: 5); return
             }
+            guard held == part else { return }   // placed or put back before it was read
+            audio.wake()
             mixer.load(m.samples, key: Mixer.auditionKey)
             mixer.strike(Mixer.auditionKey)
             lastSound = AudioEngine.now + m.seconds
@@ -367,6 +374,12 @@ import Workshop
         guard isReady else { return }
         guard let p = KitBuilder.swap(key, in: kit, pool: library.pool(scope), seed: .random(in: 0 ... .max)) else { sayThatIsAll(); return }
         mount(p, on: key, named: "Swap Sound", keep: false)
+    }
+
+    /// What a key does, however it is pressed: it takes the sound that is held, or it plays its own.
+    func press(_ key: Int) {
+        guard let part = held else { return strike(key) }
+        held = nil; mount(part, on: key)
     }
 
     func mount(_ part: Part, on key: Int, named: String = "Place Sound", keep: Bool = true) {
@@ -598,7 +611,7 @@ import Workshop
                     try Exporter.write(left: l, right: r, to: url)
                 }.value
                 say(.plain("Exported", "\(url.lastPathComponent) is in \(url.deletingLastPathComponent().lastPathComponent)."), for: 6)
-            } catch { say(.problem("Not exported", error.localizedDescription), for: 9) }
+            } catch { say(.problem("Not exported", "\(url.lastPathComponent) could not be written to \(url.deletingLastPathComponent().lastPathComponent). Try another folder."), for: 9) }
         }
     }
 
@@ -632,8 +645,8 @@ import Workshop
         if isNew { undo.endUndoGrouping() }
         undoVersion += 1
     }
-    func performUndo() { guard undo.canUndo, undo.groupingLevel == 0 else { return }; settled = ticket(); undo.undo(); undoVersion += 1 }
-    func performRedo() { guard undo.canRedo, undo.groupingLevel == 0 else { return }; settled = ticket(); undo.redo(); undoVersion += 1 }
+    func performUndo() { guard undo.canUndo, undo.groupingLevel == 0 else { return }; settled = ticket(); tempoBurst = 0; undo.undo(); undoVersion += 1 }
+    func performRedo() { guard undo.canRedo, undo.groupingLevel == 0 else { return }; settled = ticket(); tempoBurst = 0; undo.redo(); undoVersion += 1 }
 
     private func apply(_ next: State, style: StageState.Arrival, then: (() -> Void)? = nil) {
         let old = commit(next)

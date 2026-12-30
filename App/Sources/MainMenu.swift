@@ -32,8 +32,10 @@ final class FreshMenu: NSMenu, NSMenuDelegate {
 
 @MainActor enum MainMenu {
     static func make(bench: Bench, notes: @escaping () -> Void) -> NSMenu {
-        func ready(_ also: @escaping @MainActor () -> Bool = { true }) -> @MainActor (NSMenuItem) -> Bool { { _ in bench.isReady && also() } }
-        func titled(_ title: @escaping @MainActor () -> String) -> @MainActor (NSMenuItem) -> Bool { { $0.title = title(); return bench.isReady } }
+        /// A panel that hangs from the window has the word until it is gone.
+        func isFree() -> Bool { !NSApp.windows.contains { $0.attachedSheet != nil } }
+        func ready(_ also: @escaping @MainActor () -> Bool = { true }) -> @MainActor (NSMenuItem) -> Bool { { _ in bench.isReady && isFree() && also() } }
+        func titled(_ title: @escaping @MainActor () -> String) -> @MainActor (NSMenuItem) -> Bool { { $0.title = title(); return bench.isReady && isFree() } }
         func standard(_ title: String, _ action: Selector, _ key: String = "", _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
             let i = NSMenuItem(title: title, action: action, keyEquivalent: key); i.keyEquivalentModifierMask = mods; return i
         }
@@ -53,29 +55,32 @@ final class FreshMenu: NSMenu, NSMenuDelegate {
         ])
 
         let file = menu("File", [
-            BlockItem("Open Work Order…", "o") { Panels.open(bench) },
+            BlockItem("Open Work Order…", "o", refresh: { _ in isFree() }) { Panels.open(bench) },
             sub(FreshMenu("Open Recent") {
                 let recent = NSDocumentController.shared.recentDocumentURLs
-                return recent.map { u in BlockItem(u.deletingPathExtension().lastPathComponent) { bench.openWorkOrder(u) } }
+                return recent.map { u in BlockItem(u.deletingPathExtension().lastPathComponent, refresh: { _ in isFree() }) { bench.openWorkOrder(u) } }
                     + (recent.isEmpty ? [] : [line()])
                     + [BlockItem("Clear Menu", refresh: { _ in !recent.isEmpty }) { NSDocumentController.shared.clearRecentDocuments(nil) }]
             }),
-            BlockItem("Look Inside an App…", "O", .command) { Panels.strip(bench) }, line(),
+            BlockItem("Look Inside an App…", "O", .command, refresh: { _ in isFree() }) { Panels.strip(bench) }, line(),
             standard("Close", #selector(NSWindow.performClose(_:)), "w"),
             BlockItem("Save Work Order…", "s", refresh: ready()) { Panels.save(bench) },
             BlockItem("Send to a Friend…", refresh: ready()) { Panels.share(bench) }, line(),
             BlockItem("Export Audio…", "e", refresh: ready { bench.groove.isAudible }) { Panels.export(bench) },
         ])
 
-        /// The undo manager of the text field being edited, if there is one.
+        /// The undo manager of the text field being edited, if there is one. With nothing typed to take back,
+        /// the caret may still be there while the last thing done was done to the bench.
         func typing() -> UndoManager? { (NSApp.keyWindow?.firstResponder as? NSText)?.undoManager }
         let edit = menu("Edit", [
             BlockItem("Undo", "z", refresh: { i in
-                let u = typing() ?? bench.undo; i.title = u.undoMenuItemTitle; return u.canUndo
-            }) { if let u = typing() { u.undo() } else { bench.performUndo() } },
+                let own = typing().flatMap { $0.canUndo ? $0 : nil }, u = own ?? bench.undo
+                i.title = u.undoMenuItemTitle; return u.canUndo && (own != nil || isFree())
+            }) { if let u = typing(), u.canUndo { u.undo() } else { bench.performUndo() } },
             BlockItem("Redo", "Z", .command, refresh: { i in
-                let u = typing() ?? bench.undo; i.title = u.redoMenuItemTitle; return u.canRedo
-            }) { if let u = typing() { u.redo() } else { bench.performRedo() } }, line(),
+                let own = typing().flatMap { $0.canRedo ? $0 : nil }, u = own ?? bench.undo
+                i.title = u.redoMenuItemTitle; return u.canRedo && (own != nil || isFree())
+            }) { if let u = typing(), u.canRedo { u.redo() } else { bench.performRedo() } }, line(),
             standard("Cut", #selector(NSText.cut(_:)), "x"), standard("Copy", #selector(NSText.copy(_:)), "c"),
             standard("Paste", #selector(NSText.paste(_:)), "v"), standard("Select All", #selector(NSText.selectAll(_:)), "a"), line(),
             BlockItem("Find a Sound…", "f", refresh: ready()) { bench.findASound() },
@@ -96,14 +101,14 @@ final class FreshMenu: NSMenu, NSMenuDelegate {
             // While typing, ⌘⌫ belongs to the text.
             BlockItem("Clear Groove", "\u{8}", refresh: ready { !bench.groove.isEmpty && typing() == nil }) { bench.clearGroove() }, line(),
             sub(menu("Mute", Family.allCases.map { f in
-                BlockItem(f.name, "\(f.rawValue + 1)", [.command, .option], refresh: { $0.state = bench.groove.isMuted(f) ? .on : .off; return bench.isReady }) { bench.toggleMute(f) }
+                BlockItem(f.name, "\(f.rawValue + 1)", [.command, .option], refresh: { $0.state = bench.groove.isMuted(f) ? .on : .off; return bench.isReady && isFree() }) { bench.toggleMute(f) }
             })), line(),
             BlockItem("Faster", "+", refresh: ready()) { bench.setTempo(bench.groove.tempo + 1) },
             BlockItem("Slower", "-", refresh: ready()) { bench.setTempo(bench.groove.tempo - 1) }, line(),
             BlockItem("Use Everything on This Mac", refresh: ready { bench.scope != nil }) { bench.use(only: nil) },
             sub(FreshMenu("Use Only") {
                 bench.library.shelves.prefix(24).map { s in
-                    BlockItem("\(s.source.name) (\(s.parts.count))", refresh: { $0.state = bench.scope == s.source ? .on : .off; return true }) { bench.use(only: s.source) }
+                    BlockItem("\(s.source.name) (\(s.parts.count))", refresh: { $0.state = bench.scope == s.source ? .on : .off; return isFree() }) { bench.use(only: s.source) }
                 }
             }),
         ])
