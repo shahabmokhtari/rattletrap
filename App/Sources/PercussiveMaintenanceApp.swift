@@ -137,7 +137,9 @@ struct ServiceNotes: View {
         (["↑", "↓"], "Tempo, by ten with Shift"),
         (["←", "→"], "Swing"),
         (["tab"], "Go to the grid below the keys and type into it"),
-        (["esc"], "Silence"),
+        (["⌘", "F"], "Find a sound by name, app or what it sounds like"),
+        (["⌘", "Z"], "Take back anything, new sounds too"),
+        (["esc"], "Silence, or put a sound back"),
     ]
 
     var body: some View {
@@ -146,7 +148,7 @@ struct ServiceNotes: View {
                 if let example { Specimen(example: example) }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Service notes").font(.stamped(30))
-                    Text("Every disc is a sound that was already on this Mac, inside an app or the system. Its outline is the sound: one turn is one play, and the further out the edge, the louder it is. Punch marks number the copies of one sound.")
+                    Text("Every disc is a sound that was already on this Mac, inside an app or the system. Its outline is the sound: one turn is one play, and the further out the edge, the louder it is. Punch marks number its copies within a row.")
                         .font(.system(size: 14)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                 }
             }

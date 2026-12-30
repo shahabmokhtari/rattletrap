@@ -121,7 +121,7 @@ struct Catalogue: View {
 
     /// Rows sink away at the bottom, so that a half one never looks like a mistake.
     private static var fade: some View {
-        VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 46) }
+        VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 40); Color.clear.frame(height: 16) }
     }
 
     private func results(_ parts: [Part]) -> some View {
@@ -146,7 +146,9 @@ struct Catalogue: View {
         guard !words.isEmpty, let r = bench.library.verdicts[p.path]?.resembles else { return nil }
         let app = "\(p.name) \(p.source.name)".lowercased()
         guard !words.allSatisfy({ app.contains($0) }), let hit = r.first(where: { l in words.contains { Plain.searchable(l).contains($0) } }) else { return nil }
-        return "\(p.source.name), like \(Plain.words(hit))"
+        // The name on the bench says what it sounds like most. This must not seem to say otherwise.
+        let first = r[0] == hit ? "" : "\(Plain.words(r[0])) or "
+        return "\(p.source.name), like \(first)\(Plain.words(hit))"
     }
 
     private func row(_ p: Part, showsSource: Bool) -> some View {

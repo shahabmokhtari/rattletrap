@@ -163,7 +163,7 @@ struct Nameplate: View {
         if let name = bench.isStripping { return Words(title: name, line: "Opening it up to look for sounds.") }
         if lib.phase == .looking { return Words(title: "Looking for sounds", line: lib.passing.map { "“\($0.title)” was inside \($0.source.name). Nothing leaves this Mac." } ?? "Every app on this Mac may have some. Nothing leaves it.", icon: lib.passing?.source) }
         if let n = bench.notice { return Words(title: n.title, line: n.line, isProblem: n.isProblem) }
-        if let held = bench.held { return Words(title: held.title, line: "Press the key it should live on. Command-F searches again, Escape puts it back.", short: "Press the key it should live on.", icon: held.source) }
+        if let held = bench.held { return Words(title: held.title, line: "Press the key it should live on, where it is trimmed to suit the row. Command-F searches again.", short: "Press the key it should live on.", icon: held.source) }
         if let p = bench.plate {
             return Words(title: p.part.title, line: describe(p), icon: p.part.source, key: p.key)
         }
@@ -258,8 +258,8 @@ private struct Whereabouts: View {
                 .padding(.trailing, -13 * z)
                 if let row = bench.pointedRow {
                     Text(bench.groove.isMuted(row) ? "Click to hear \(row.name.lowercased()) again" : "Click to mute \(row.name.lowercased())").font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
-                } else if bench.isPointingAtRoom, let k = bench.pointed {
-                    Text("Click for a peg that plays \(letters[k])").font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
+                } else if let k = bench.pointed, bench.held == nil {
+                    Text(bench.isPointingAtRoom ? "Click for a peg that plays \(letters[k])" : "This peg plays \(letters[k]). Click to take it out.").font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
                 } else if let scopeLine {
                     HStack(spacing: 10 * z) {
                         Text(scopeLine).font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
@@ -267,7 +267,7 @@ private struct Whereabouts: View {
                     }
                 } else if let line = newcomerLine {
                     Button { bench.tryNewcomers() } label: { Text(line).underline(true, color: .inkSoft.opacity(0.5)) }.buttonStyle(LineButtonStyle()).help("Put the new sounds on the keys that suit them")
-                } else if let hint = bench.hint {
+                } else if let hint = bench.hint, bench.held == nil {
                     Text(hint).font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft).id(hint)
                         // One line leaves before the next one comes, or both would be unreadable.
                         .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.3).delay(0.14)), removal: .opacity.animation(.easeOut(duration: 0.12))))
