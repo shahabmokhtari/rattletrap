@@ -69,7 +69,7 @@ import Workshop
         for k in keys where parts[k].hasCam { parts[k].looseAt = now + Double((k * 7) % 10) * 0.006 }
         busy(until: now + 4); invalidate()
     }
-    func tighten() { for k in parts.indices { parts[k].looseAt = nil }; invalidate() }
+    func tighten(_ keys: [Int]? = nil) { for k in keys ?? Array(parts.indices) { parts[k].looseAt = nil }; invalidate() }
 
     func clear(key: Int) { parts[key] = PartState(); invalidate() }
 

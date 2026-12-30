@@ -165,6 +165,8 @@ import Workshop
             let roots = roots
             await library.look(roots: await Task.detached { roots() }.value)
             if library.parts.isEmpty { noSounds(); return }
+            // A big new app can wait: the rest of it is listened to in the background.
+            await library.hear(Array(library.newcomers.prefix(24)))
             if let last { await replaceMissing(from: last.kit) }
         } else {
             let roots = roots
@@ -211,11 +213,19 @@ import Workshop
     /// Builds a kit and throws out any part that turns out to be somebody talking.
     private func buildKit(scope: Source?, seed: UInt64, keeping old: Kit?) async -> Kit {
         var kit = KitBuilder.build(from: library.pool(scope), seed: seed, keeping: old)
-        for _ in 0..<12 {
-            await library.hear(kit.parts.compactMap { $0 })
-            let voices = kit.parts.contains { p in p.map { (library.verdicts[$0.path]?.speech ?? 0) >= 0.6 } ?? false }
-            guard voices else { break }
+        func chosen() -> [Part] { (0..<keyCount).compactMap { kit.kept.contains($0) ? nil : kit.parts[$0] } }
+        // With few sounds everything has to be dealt out again.
+        for _ in 0..<12 where library.pool(scope).count < keyCount * 2 {
+            guard await library.mustChooseAgain(chosen(), scope: scope) else { return kit }
             kit = KitBuilder.build(from: library.pool(scope), seed: seed, keeping: old)
+        }
+        // With many, only the voices make way. Each round finds at least one voice nobody knew, so there is an end to it.
+        while await library.mustChooseAgain(chosen(), scope: scope) {
+            let pool = library.pool(scope)
+            for k in 0..<keyCount where !kit.kept.contains(k) {
+                guard let p = kit.parts[k], library.talks(p) else { continue }
+                kit.parts[k] = KitBuilder.nearest(to: p.features, family: .of(key: k), in: pool, avoiding: Set(kit.parts.compactMap { $0?.path }))
+            }
         }
         return kit
     }
@@ -229,6 +239,7 @@ import Workshop
         if let from = parts.first(where: { $0.source == next.scope && moved[$0.path] != nil }) { next.scope = moved[from.path]!.source }
         for (k, p) in next.kit.parts.enumerated() {
             guard let p, let now = moved[p.path] else { continue }
+            library.follow(p.source, to: now.source)
             next.kit.follow(now, on: k)
         }
         return next
@@ -236,18 +247,24 @@ import Workshop
 
     /// Parts whose app has been deleted make way for their nearest relatives.
     private func replaceMissing(from last: Kit) async {
-        let gone = (0..<keyCount).filter { k in kit.parts[k] == nil && last.parts[k] != nil }
-        let here = scope.map { s in library.shelves.contains { $0.source == s } } ?? true
-        guard !gone.isEmpty || !here else { return }
-        // While one app is played its stand-ins come from that app, even if that makes a second copy.
-        let mine = here && scope != nil ? library.pool(scope) : [], everything = library.pool(nil)
-        var next = state, used = Set(kit.parts.compactMap { $0?.path })
-        if !here { next.scope = nil }
-        for k in gone {
-            next.kit.put(KitBuilder.nearest(to: last.parts[k]!.features, family: .of(key: k), in: mine.isEmpty ? everything : mine, avoiding: used), on: k)
-            if let p = next.kit.parts[k] { used.insert(p.path) }
+        while true {
+            let gone = (0..<keyCount).filter { k in kit.parts[k] == nil && last.parts[k] != nil }
+            let here = scope.map { s in library.shelves.contains { $0.source == s } } ?? true
+            guard !gone.isEmpty || !here else { return }
+            // While one app is played its stand-ins come from that app, even if that makes a second copy.
+            let mine = here && scope != nil ? library.pool(scope) : [], pool = mine.isEmpty ? library.pool(nil) : mine
+            let was = state
+            var next = state, used = Set(kit.parts.compactMap { $0?.path })
+            if !here { next.scope = nil }
+            for k in gone {
+                next.kit.put(KitBuilder.nearest(to: last.parts[k]!.features, family: .of(key: k), in: pool, avoiding: used), on: k)
+                if let p = next.kit.parts[k] { used.insert(p.path) }
+            }
+            // Something may have been changed by hand while these were listened to.
+            guard await !library.mustChooseAgain(gone.compactMap { next.kit.parts[$0] }, scope: mine.isEmpty ? nil : scope), state == was else { continue }
+            await put(next, style: .swap)
+            return
         }
-        await put(next, style: .swap)
     }
 
     // MARK: Playing
@@ -388,10 +405,25 @@ import Workshop
     }
 
     func swap(_ key: Int) {
-        guard isReady else { return }
-        guard let p = KitBuilder.swap(key, in: kit, pool: library.pool(scope), seed: .random(in: 0 ... .max)) else { sayThatIsAll(); return }
-        mount(p, on: key, named: "Swap Sound", keep: false)
+        guard isReady, !swapping.contains(key) else { return }
+        guard let p = another(for: key) else { sayThatIsAll(); return }
+        if library.verdicts[p.path] != nil { mount(p, on: key, named: "Swap Sound", keep: false); return }
+        // In the first minutes it may be a voice, so it is listened to first. That takes a moment, and the disc rises at once.
+        swapping.insert(key)
+        stage.loosen([key])
+        let was = kit.parts[key], asked = settled, scope = scope
+        Task {
+            var p: Part? = p
+            while let q = p, await library.mustChooseAgain([q], scope: scope) { p = another(for: key) }
+            swapping.remove(key)
+            guard let p, kit.parts[key] == was, settled == asked, self.scope == scope else { stage.tighten([key]); return }
+            mount(p, on: key, named: "Swap Sound", keep: false)
+        }
     }
+    private func another(for key: Int) -> Part? { KitBuilder.swap(key, in: kit, pool: library.pool(scope), seed: .random(in: 0 ... .max)) }
+    @ObservationIgnored private var swapping: Set<Int> = []
+    /// Newcomers that are on the bench already, so that the next ones do not push them off again.
+    @ObservationIgnored private var tried: Set<String> = []
 
     /// What a key does, however it is pressed: it takes the sound that is held, or it plays its own.
     func press(_ key: Int) {
@@ -482,8 +514,8 @@ import Workshop
         }
     }
 
-    /// Sounds from newly installed apps, without the ones that turn out to be somebody talking.
-    var newcomers: [Part] { library.newcomers.filter { (library.verdicts[$0.path]?.speech ?? 0) < 0.6 } }
+    /// Sounds from newly installed apps, as soon as it is clear that they are not somebody talking.
+    var newcomers: [Part] { library.newcomers.filter { library.verdicts[$0.path] != nil && !library.talks($0) } }
 
     /// As many of them as are tried at a time, and as there is room for.
     var offer: [Part] { Array(newcomers.prefix(min(12, max(1, keyCount - kit.kept.count)))) }
@@ -494,12 +526,14 @@ import Workshop
         guard !fresh.isEmpty else { return }
         var next = state, free = Set(0..<keyCount).subtracting(kit.kept)
         guard !free.isEmpty else { sayThatIsAll(); return }
+        let others = free.filter { k in !tried.contains(kit.parts[k]?.path ?? "") }
+        if others.count >= fresh.count { free = others }
         for p in fresh {
             guard let key = free.max(by: { a, b in
                 let x = p.features.fitness(for: .of(key: a)), y = p.features.fitness(for: .of(key: b))
                 return x != y ? x < y : a > b
             }) else { break }
-            next.kit.put(p, on: key); free.remove(key)
+            next.kit.put(p, on: key); free.remove(key); tried.insert(p.path)
         }
         library.forgetNewcomers(fresh)
         settled = ticket()
@@ -588,7 +622,10 @@ import Workshop
                         if let p = await library.read(URL(fileURLWithPath: path)), p.bytes == spec.bytes { found.append(p) }
                     }
                 }
-                let r = try order.rebuild(from: library.pool(nil) + library.parts + found)
+                var r: (kit: Kit, matched: Int, replaced: Int, guessed: [Int])
+                repeat {
+                    r = try order.rebuild(from: library.pool(nil) + library.parts + found, standIns: library.pool(nil))
+                } while await library.mustChooseAgain(r.guessed.compactMap { r.kit.parts[$0] }, scope: nil)
                 let source = order.scope.flatMap { name in library.shelves.first { $0.source.name == name }?.source }
                 // Only a file that turned out to be good may push anything else aside.
                 guard mine > settled else {
@@ -782,7 +819,7 @@ import Workshop
 
     func sound(_ key: Int) -> Machined? { machined[Self.tag(key, kit)] }
 
-    private nonisolated static func tag(_ key: Int, _ kit: Kit) -> String { kit.parts[key].map { "\(key)|\(kit.copy(key))|\($0.path)" } ?? "" }
+    private nonisolated static func tag(_ key: Int, _ kit: Kit) -> String { kit.parts[key].map { "\(key)|\(kit.copy(key))|\($0.bytes)|\($0.features.weight)|\($0.features.brightness)|\($0.path)" } ?? "" }
     private nonisolated static func machine(_ keys: [Int], of kit: Kit) async -> [(String, Machined)] {
         await withTaskGroup(of: (String, Machined)?.self) { group in
             for k in keys { guard let p = kit.parts[k] else { continue }; group.addTask { Machinist.machine(p, forKey: k, copy: kit.copy(k)).map { (tag(k, kit), $0) } } }

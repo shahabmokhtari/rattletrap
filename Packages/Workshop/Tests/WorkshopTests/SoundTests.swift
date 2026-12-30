@@ -151,6 +151,13 @@ import Testing
         #expect(Hearing.listen(to: p) != nil); #expect(Machinist.machine(p, forKey: 22) != nil)
     }
 
+    /// Apple's classifier waits for three seconds unless told otherwise, and then says nothing about most of the Mac.
+    @Test(arguments: ["Glass", "Tink", "Hero", "Submarine"]) func shortSoundsAreHeardToo(_ name: String) throws {
+        let path = "/System/Library/Sounds/\(name).aiff", f = try #require(Analyzer.analyze(path: path)); #expect(f.duration < 3)
+        let v = try #require(Hearing.listen(to: Part(path: path, bytes: 1, source: Prospector.source(of: path), features: f)))
+        #expect(!v.resembles.isEmpty); #expect(v.speech < 0.6); if name == "Glass" { #expect(!Set(v.resembles).isDisjoint(with: ["bell", "glockenspiel", "mallet percussion"])) }
+    }
+
     @Test func longSoundsSayHowLongTheyAre() throws {
         let dir = try TempDir(); defer { dir.remove() }
         let long = try dir.part("long.wav", tone(300, seconds: 9, decay: 0.1)), short = try dir.part("short.wav", tone(300, seconds: 0.5))

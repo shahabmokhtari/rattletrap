@@ -52,3 +52,5 @@ Newest last.
     chance gave two familiar keys a press, and that looked like a fault.
 28. **Only a request that succeeds may win.** Dropping, opening and choosing overlap when somebody is quick. Each gets a
     number, and the newest one that works out decides.
+29. **Nobody reaches the bench unheard.** Every sound the app chooses is listened to first, even if that takes a moment,
+    because one voice in a drum kit gives the whole idea away. A sound somebody asks for by name is theirs to choose, voice or not.

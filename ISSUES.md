@@ -360,3 +360,11 @@ peaks at 661 MB while a catalogue from an older version is made anew, then level
 |---|---|---|---|
 | 213 | The headline's total and the catalogue's did not add up: one counts different sounds, the other what each app carries | "2,039 different sounds" | Seen |
 | 214 | A last line of one word in Help | Shorter sentence | Seen |
+| 215 | Apple's classifier waits for three seconds of sound unless told otherwise, so it had said nothing at all about 937 of the 2,039 sounds here. Short voices passed as sounds, and a search by likeness missed half the Mac. Found because the control of a new test failed | It listens a second at a time. 1,940 sounds now have a likeness, up from 990 | Tests, and every sound on this Mac before and after |
+| 216 | The classifier was made ready again for every single sound | Sounds are laid end to end and heard in batches: a quarter of the work, with the same verdicts (226 of 227 on speech) | Measured |
+| 217 | With another app in front macOS all but stopped the listening, and it never finished | The app asks to stay awake for those seconds. 35 seconds after a first launch everything has been heard | Measured |
+| 218 | Voices reached the bench: with the first forty, by Shift and a key, in place of a friend's sounds, and with a new app's sounds | Every way onto the bench listens first and changes only what talks. What somebody asks for by name still comes | Tests of each way |
+| 219 | A sound edited and dropped on its key again kept playing the old recording | A disc is known by what was measured, not only by its path | Test |
+| 220 | Right after a launch, New Sounds said a renamed app had no sounds any more | The catalogue follows the app, as the bench does | Test |
+| 221 | The second "Try 12 new sounds" pushed off most of the first twelve | It goes for other keys while there are any | Test |
+| 222 | "Big Waterfall, sounds like an air horn": one second decided | The guess that holds for the whole sound comes first | Tried on sounds whose names say what they are |

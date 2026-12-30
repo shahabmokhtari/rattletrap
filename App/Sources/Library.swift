@@ -31,7 +31,7 @@ import Workshop
     private let store: URL?
 
     private struct Snapshot: Codable {
-        static let current = 5
+        static let current = 6
         var version = current
         var parts: [Part]
         var verdicts: [String: Hearing.Verdict]
@@ -63,6 +63,8 @@ import Workshop
         let first = parts.isEmpty
         let known = Dictionary(parts.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         if first { phase = .looking }
+        let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Looking for the sounds on this Mac")
+        defer { ProcessInfo.processInfo.endActivity(awake) }
         let stream = AsyncStream<[Part]> { out in
             let work = Task.detached(priority: first ? .userInitiated : .utility) {
                 await withTaskGroup(of: Void.self) { group in
@@ -143,10 +145,11 @@ import Workshop
     /// Reads one loose sound file.
     func read(_ url: URL) async -> Part? {
         let path = url.resolvingSymlinksInPath().path
-        if let p = parts.first(where: { $0.path == path }) { return p }
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
+        // It may have been edited since the search.
+        if let p = parts.first(where: { $0.path == path }), p.bytes == bytes { return p }
         return await Task.detached(priority: .userInitiated) {
             guard Prospector.extensions.contains(url.pathExtension.lowercased()), let a = Analyzer.analyze(path: path) else { return nil }
-            let bytes = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
             return Part(path: path, bytes: bytes, source: Prospector.source(of: path), features: a)
         }.value
     }
@@ -154,9 +157,32 @@ import Workshop
     /// Sounds a kit may be built from: one app's, or everybody's, without recorded speech.
     func pool(_ scope: Source?) -> [Part] {
         let base = scope.map { s in shelves.first { $0.source == s }?.parts ?? [] } ?? Self.unique(parts)
-        let quiet = base.filter { (verdicts[$0.path]?.speech ?? 0) < 0.6 }
+        let quiet = base.filter { !talks($0) }
         // An app that only talks still deserves to be played.
         return quiet.isEmpty ? base : quiet
+    }
+
+    /// Whether this is known to be somebody talking.
+    func talks(_ p: Part) -> Bool { (verdicts[p.path]?.speech ?? 0) >= 0.6 }
+
+    /// Listens to sounds that were chosen from a pool, and says whether to choose again because one of them talks.
+    func mustChooseAgain(_ chosen: [Part], scope: Source?) async -> Bool {
+        await hear(chosen)
+        // Where everybody talks there is nothing else to choose.
+        return chosen.contains(where: talks) && pool(scope).first.map(talks) == false
+    }
+
+    /// An app was renamed or moved since the last search, and took all its sounds along.
+    func follow(_ old: Source, to new: Source) {
+        guard old != new, parts.contains(where: { $0.source == old }) else { return }
+        var by = Dictionary(parts.filter { $0.source != old }.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        for var p in parts where p.source == old && p.path.hasPrefix(old.path) {
+            let was = p.path
+            p.path = new.path + was.dropFirst(old.path.count); p.source = new
+            guard by[p.path] == nil else { continue }
+            by[p.path] = p; verdicts[p.path] = verdicts[was]
+        }
+        adopt(Array(by.values))
     }
 
     func forgetNewcomers(_ some: [Part]) { let paths = Set(some.map(\.path)); newcomers.removeAll { paths.contains($0.path) } }
@@ -165,7 +191,7 @@ import Workshop
     func hear(_ some: [Part]) async {
         let todo = some.filter { verdicts[$0.path] == nil }
         guard !todo.isEmpty else { return }
-        for (path, v) in await Self.classify(todo, width: 6, priority: .userInitiated) { verdicts[path] = v }
+        for (path, v) in await Self.classify(todo, width: 3, priority: .userInitiated) { verdicts[path] = v }
     }
 
     /// Classifies the rest without getting in anybody's way.
@@ -173,12 +199,15 @@ import Workshop
         listening?.cancel()
         isListening = true
         listening = Task { [weak self] in
+            // Without this macOS all but stops it as soon as another app is in front.
+            let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Listening to the sounds on this Mac")
+            defer { ProcessInfo.processInfo.endActivity(awake) }
             var batches = 0
             while !Task.isCancelled {
                 guard let self else { return }
                 let todo = Array(Self.unique(self.parts).lazy.filter { self.verdicts[$0.path] == nil }.prefix(48))
                 if todo.isEmpty { break }
-                let v = await Self.classify(todo, width: 1, priority: .background)   // efficiency cores only: nobody is waiting for this
+                let v = await Self.classify(todo, width: 1, priority: .utility)   // one at a time and behind everything else, but not at the lowest priority: a busy Mac never gets round to that
                 if Task.isCancelled { return }
                 self.verdicts.merge(v) { $1 }
                 batches += 1
@@ -192,11 +221,10 @@ import Workshop
     private nonisolated static func classify(_ parts: [Part], width: Int, priority: TaskPriority) async -> [String: Hearing.Verdict] {
         await Task.detached(priority: priority) {
             await withTaskGroup(of: [(String, Hearing.Verdict)].self) { group in
-                for lane in 0..<width {
+                for lane in 0..<min(width, parts.count) {
                     group.addTask {
-                        stride(from: lane, to: parts.count, by: width).map {
-                            (parts[$0].path, Hearing.listen(to: parts[$0]) ?? .init(resembles: [], speech: 0))
-                        }
+                        let mine = stride(from: lane, to: parts.count, by: width).map { parts[$0] }
+                        return zip(mine, Hearing.listen(to: mine)).map { ($0.path, $1 ?? .init(resembles: [], speech: 0)) }
                     }
                 }
                 return await group.reduce(into: [:]) { all, some in for (k, v) in some { all[k] = v } }

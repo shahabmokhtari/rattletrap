@@ -38,6 +38,8 @@ import Workshop
     }
 }
 
+/// Swap, and wait: a sound nobody has listened to yet is listened to first.
+@MainActor private func another(_ b: Bench, _ k: Int) async { let was = b.kit.parts[k]; b.swap(k); _ = await until(30) { b.kit.parts[k] != was } }
 @MainActor private func until(_ seconds: Double = 8, _ done: () -> Bool) async -> Bool {
     let end = ContinuousClock.now + .seconds(seconds)
     while ContinuousClock.now < end { if done() { return true }; try? await Task.sleep(for: .milliseconds(10)) }
@@ -71,7 +73,7 @@ import Workshop
         b.setPeg(Peg(key: 0, velocity: 0.9), lane: 0, step: 0)
         b.setPeg(Peg(key: 12, velocity: 0.9), lane: 1, step: 5)
         b.toggleKept(7)
-        b.swap(20)
+        await another(b, 20)
         #expect(b.groove[.tones, 0]?.key == 0); #expect(b.groove[.ticks, 5]?.key == 12); #expect(b.kit.kept == [7])
         let end = b.state
         for _ in 0..<4 { b.performUndo() }
@@ -575,11 +577,11 @@ import Workshop
 
     @Test func aKeptKeySwappedByHandKeepsItsPitch() async throws {
         let mac = try PretendMac(apps: ["Few"], sounds: 3), b = mac.bench(); await b.open()
-        b.toggleKept(19); b.swap(19)
+        b.toggleKept(19); await another(b, 19)
         try await Task.sleep(for: .milliseconds(300))
         #expect(b.kit.kept.contains(19))
         let was = try #require(b.sound(19)), path = b.kit.parts[19]!.path
-        for k in 10..<19 where b.kit.parts[k]?.path == path { b.swap(k) }
+        for k in 10..<19 where b.kit.parts[k]?.path == path { await another(b, k) }
         try await Task.sleep(for: .milliseconds(500))
         #expect(b.kit.parts[19]?.path == path)
         #expect(b.sound(19)?.ratio == was.ratio, "kept, swapped sound changed pitch")
@@ -659,7 +661,7 @@ import Workshop
         let ps = b.library.parts, x = ps[0], y = ps[1]
         for k in 10..<20 { b.mount(y, on: k); b.toggleKept(k) }
         for k in 10...12 { b.mount(x, on: k) }
-        for _ in 0..<40 where b.kit.parts[12] == x { b.swap(12) }
+        for _ in 0..<40 where b.kit.parts[12] == x { await another(b, 12) }
         b.mount(x, on: 13); b.mount(x, on: 12)
         #expect(b.kit.copy(12) != b.kit.copy(13), "two keys, one copy \(b.kit.copy(12))")
     }
@@ -1025,7 +1027,7 @@ extension Hands { @MainActor @Suite(.serialized) struct Evenings {   // inside, 
         func did(_ what: String) { #expect(b.state != states.last, "\(what) changed nothing"); states.append(b.state) }
         b.strike(0); b.strike(11); b.start()
         b.toggleKept(3); did("keep")
-        b.swap(12); did("swap")
+        await another(b, 12); did("swap")
         for i in 0..<3 { let k = b.kit; b.newParts(); #expect(await until(60) { b.kit != k }); did("new \(i)"); #expect(b.kit.parts[3] == states[0].kit.parts[3]) }
         b.newGroove(); did("groove")
         b.setTempo(b.groove.tempo == 100 ? 101 : 100); did("tempo")
@@ -1204,7 +1206,7 @@ extension Hands { @MainActor @Suite(.serialized) struct SecondWeek {   // apps c
             func pick(_ start: String) throws { let m = try #require(menu(v.plan.well(k))); go(try #require(all(m).first { $0.title.hasPrefix(start) }, "\(start) missing")) }
             var was = b.state
             try pick("Play"); #expect(b.state == was && b.shown == k)
-            try pick("Swap for"); #expect(b.state.kit.parts[k] != was.kit.parts[k]); #expect((0..<keyCount).filter { b.kit.parts[$0] != was.kit.parts[$0] } == [k]); #expect(await settled(b))
+            try pick("Swap for"); #expect(await until(30) { b.kit.parts[k] != was.kit.parts[k] }); #expect(b.state.kit.parts[k] != was.kit.parts[k]); #expect((0..<keyCount).filter { b.kit.parts[$0] != was.kit.parts[$0] } == [k]); #expect(await settled(b))
             b.performUndo(); #expect(b.state == was); #expect(await settled(b))
             try pick("Keep When"); #expect(b.kit.kept.contains(k)); #expect(all(menu(v.plan.well(k))!).first { $0.title.hasPrefix("Keep") }?.state == .on)
             try pick("Keep When"); #expect(!b.kit.kept.contains(k)); b.performUndo(); #expect(b.kit.kept.contains(k)); b.performUndo(); #expect(b.state == was)
@@ -1237,7 +1239,7 @@ extension Hands { @MainActor @Suite(.serialized) struct SecondWeek {   // apps c
         let b = mac.bench(); await b.open(); #expect(await settled(b))
         #expect(!b.kit.parts.contains { $0?.source.name == "Alpha" }); #expect(b.kit.parts[20] == q && b.kit.kept == [20])
         #expect(!b.library.shelves.contains { $0.source.name == "Alpha" });  #expect(b.notice?.isProblem == true); #expect(!b.undo.canUndo)
-        let n = b.newcomers.count; #expect(n == 30, "\(n)"); let was = b.state; #expect(b.offer.count == 12); b.tryNewcomers(); #expect(b.newcomers.count == 18, "what found no place is still offered"); #expect(await settled(b))
+        #expect(await until(60) { b.newcomers.count == 30 }, "the first are offered at once, the rest once they have been listened to"); let was = b.state; #expect(b.offer.count == 12); b.tryNewcomers(); #expect(b.newcomers.count == 18, "what found no place is still offered"); #expect(await settled(b))
         let put = b.kit.parts.filter { $0?.source.name == "Delta" }.count;
         b.performUndo(); #expect(b.state == was); #expect(b.kit.parts[20] == q)
         b.rememberNow(); try await Task.sleep(for: .seconds(2)); let c = mac.bench(); await c.open(); #expect(await settled(c)); #expect(c.state == b.state); #expect(c.notice == nil)
@@ -1264,5 +1266,146 @@ extension Hands { @MainActor @Suite(.serialized) struct SecondWeek {   // apps c
         if atLaunch { await b.open { b.take(fs, at: nil) } } else { await b.open(); b.take(fs, at: nil) }
         try await Task.sleep(for: .seconds(3));
         #expect(b.groove.tempo == 71 && b.notice?.text.contains("Only this one") == true)
+    }
+} }
+
+extension Hands { @MainActor @Suite(.serialized) struct Promises {   // what the README says
+    private func settled(_ b: Bench, _ s: Double = 90) async -> Bool {
+        await until(s) { (0..<keyCount).allSatisfy { b.kit.parts[$0] != nil && b.sound($0) != nil && b.stage.parts[$0].landsAt.isFinite && b.stage.parts[$0].looseAt == nil } }
+    }
+    private func window(_ v: NSView) -> NSWindow {
+        let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1180, height: 800), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+        w.contentView = v; return w
+    }
+    private func tone(_ s: Double, _ hz: Double = 330) -> [Float] { (0..<Int(s * 48000)).map { Float(sin(2 * .pi * hz * Double($0) / 48000)) * 0.5 } }
+    private func still(_ s: Double) -> [Float] { .init(repeating: 0, count: Int(s * 48000)) }
+    private func run(_ tool: String, _ a: [String]) throws { let p = Process(); p.executableURL = URL(fileURLWithPath: tool); p.arguments = a; try p.run(); p.waitUntilExit(); try #require(p.terminationStatus == 0, "\(tool) \(a)") }
+
+    @Test func keysFromTheReadme() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open(); #expect(await settled(b))
+        let v = StageNSView(bench: b), w = window(v); defer { w.contentView = nil }
+        w.makeFirstResponder(v); try await Task.sleep(for: .milliseconds(100))
+        func press(_ code: UInt16, _ mods: NSEvent.ModifierFlags = []) { NSApp.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: code)!) }
+        let rows: [(Family, [UInt16])] = [(.tones, [18, 19, 20, 21, 23, 22, 26, 28, 25, 29]), (.ticks, [12, 13, 14, 15, 17, 16, 32, 34, 31, 35]), (.snaps, [0, 1, 2, 3, 5, 4, 38, 40, 37, 41]), (.thuds, [6, 7, 8, 9, 11]), (.bass, [45, 46, 43, 47, 44])]
+        for (f, codes) in rows { for (i, c) in codes.enumerated() { press(c); #expect(b.shown == f.keyRange.lowerBound + i, "\(f) \(i)"); #expect(b.shown.map { Family.of(key: $0) } == f) } }
+        press(49); #expect(b.isRunning); press(49); #expect(!b.isRunning)
+        var was = b.state; press(36); #expect(await until(60) { b.kit != was.kit }); #expect(b.groove == was.groove); #expect(await settled(b))
+        b.performUndo(); #expect(b.state == was); #expect(await settled(b))
+        press(36, .shift); #expect(b.groove != was.groove && b.kit == was.kit); b.performUndo(); #expect(b.state == was)
+        press(12, .shift); #expect(await until(30) { b.kit != was.kit }); #expect((0..<keyCount).filter { b.kit.parts[$0] != was.kit.parts[$0] } == [10]); b.performUndo()
+        press(12, .option); #expect(b.kit.kept == [10]); press(12, .option); #expect(b.kit.kept.isEmpty)
+        b.setTempo(100); b.setSwing(0.5); was = b.state
+        press(126, [.function, .numericPad]); #expect(b.groove.tempo == 101); press(125, [.function, .numericPad]); #expect(b.groove.tempo == 100)
+        press(124, [.function, .numericPad]); #expect(abs(b.groove.swing - 0.55) < 0.001); press(123, [.function, .numericPad]); #expect(abs(b.groove.swing - 0.5) < 0.001)
+        press(48); #expect(b.stage.cursor != nil)
+        #expect(await settled(b))
+        let m = MainMenu.make(bench: b, notes: {})
+        func all(_ m: NSMenu) -> [BlockItem] { m.items.flatMap { i -> [BlockItem] in if let s = i.submenu { return all(s) }; return (i as? BlockItem).map { [$0] } ?? [] } }
+        func has(_ k: String, _ mods: NSEvent.ModifierFlags = .command) -> String? { let i = all(m).first { $0.keyEquivalent == k && $0.keyEquivalentModifierMask == mods }; _ = i.map { $0.validateMenuItem($0) }; return i?.title }
+        #expect(["r", "l", "f", "s", "e", "z"].allSatisfy { has($0) != nil }); #expect((1...5).map { has("\($0)", [.command, .option]) } == Family.allCases.map(\.name))
+    }
+
+    /// The user edits their own sound and drops it on the same key again.
+    @Test func anEditedFileDroppedAgain() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open(); #expect(await settled(b))
+        let f = mac.root.appending(path: "mine.wav")
+        try Exporter.write(left: tone(0.3, 200), right: tone(0.3, 200), to: f)
+        b.take([f], at: 22); #expect(await until(30) { b.kit.parts[22]?.name == "mine" && b.sound(22) != nil }); #expect(await settled(b))
+        let one = b.sound(22)!.samples, bytes = b.kit.parts[22]!.bytes
+        try FileManager.default.removeItem(at: f); try Exporter.write(left: tone(0.15, 1500), right: tone(0.15, 1500), to: f)
+        b.take([f], at: 22); try await Task.sleep(for: .seconds(3)); #expect(await settled(b))
+        #expect(b.kit.parts[22]!.bytes != bytes, "control: the new file was read")
+        #expect(b.sound(22)!.samples != one, "still plays the old recording")
+        b.take([f], at: 23); #expect(await until(30) { b.kit.parts[23]?.name == "mine" }); #expect(await settled(b))
+        #expect(b.sound(23)!.samples.count < one.count * 3 / 4, "control: on another key the new one is heard")
+    }
+
+    /// Anything in any order, while files disappear.
+    @Test(arguments: 0..<4) func whileFilesDisappear(seed: Int) async throws {
+        let mac = try PretendMac(sounds: 40), a = mac.bench(); await a.open(); a.rememberNow(); try await Task.sleep(for: .seconds(1))
+        try mac.install("Delta", sounds: 30, seed: 77)
+        let away = try PretendMac(apps: ["Mine"], sounds: 12)
+        let b = mac.bench(); await b.open(); #expect(await settled(b))
+        var r = SeededRNG(UInt64(900 + seed)); func n(_ k: Int) -> Int { Int(r.next() % UInt64(k)) }
+        for i in 0..<70 {
+            let k = n(keyCount)
+            switch n(12) {
+            case 0, 1: b.newParts()
+            case 2: b.swap(k)
+            case 3: b.toggleKept(k)
+            case 4, 5: b.performUndo()
+            case 6: b.performRedo()
+            case 7: b.held = b.library.parts[n(b.library.parts.count)]; b.press(k)
+            case 8: b.use(only: b.scope == nil ? b.library.shelves[n(b.library.shelves.count)].source : nil)
+            case 9: b.take([away.apps.appending(path: "Mine.app")], at: nil)
+            case 10: b.tryNewcomers()
+            default: if i % 3 == 0, let p = b.kit.parts[k] { try? FileManager.default.removeItem(atPath: p.path) }
+            }
+            if n(3) == 0 { try await Task.sleep(for: .milliseconds(n(80))) }
+        }
+        #expect(await settled(b, 40), "seed \(seed): loose \((0..<keyCount).filter { b.stage.parts[$0].looseAt != nil }), empty \((0..<keyCount).filter { b.kit.parts[$0] == nil }), silent \((0..<keyCount).filter { b.sound($0) == nil })")
+        try await Task.sleep(for: .seconds(1))
+        #expect((0..<keyCount).allSatisfy { b.stage.parts[$0].kept == b.kit.kept.contains($0) }); #expect((0..<keyCount).allSatisfy { b.stage.cams[$0] == b.sound($0)?.cam }, "disc of another sound")
+    }
+
+    /// Only one app is played, and that app is renamed or moved out of a drop folder between two launches.
+    @Test(arguments: ["rename", "move"]) func thePlayedAppMoved(how: String) async throws {
+        let mac = try PretendMac(), away = try PretendMac(apps: ["Mine"], sounds: 50), a = mac.bench(); await a.open(); #expect(await settled(a))
+        if how == "move" { a.take([away.apps.appending(path: "Mine.app")], at: nil) } else { a.use(only: a.library.shelves.first { $0.source.name == "Beta" }!.source) }
+        #expect(await until(60) { a.scope != nil }); #expect(await settled(a)); a.toggleKept(7); a.rememberNow(); try await Task.sleep(for: .seconds(2))
+        if how == "move" { try FileManager.default.moveItem(at: away.apps.appending(path: "Mine.app"), to: mac.apps.appending(path: "Mine.app")) } else { try FileManager.default.moveItem(at: mac.apps.appending(path: "Beta.app"), to: mac.apps.appending(path: "Beta 2.app")) }
+        let b = mac.bench(); var early: Bench.Notice?
+        await b.open { b.newParts() }
+        early = b.notice
+        #expect(await settled(b)); #expect(early?.isProblem != true, "\(early?.text ?? "")")
+        #expect(b.scope?.name == (how == "move" ? "Mine" : "Beta 2")); #expect(b.kit.parts[7]?.fileName == a.kit.parts[7]?.fileName)
+        #expect(b.kit.parts.allSatisfy { $0?.source == b.scope }); #expect(!b.newcomers.contains { $0.source == b.scope })
+        let k = b.kit; b.newParts(); #expect(await until(60) { b.kit.parts != k.parts }, "New Sounds does nothing: \(b.notice?.text ?? "-")")
+    }
+
+    /// Recordings of somebody talking, made on the spot.
+    private func talk(_ dir: URL, _ lines: [String]) throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for (i, t) in lines.enumerated() { try run("/usr/bin/say", ["-o", dir.appending(path: "talk\(i).aiff").path, t]) }
+    }
+    private static let lines = ["Hello, how are you today", "Please hold the line, somebody will be with you", "Your timer is finished now", "Welcome back to the show, everybody",
+                                "The next train leaves in five minutes", "I am sorry, I did not understand that", "Turn left at the next corner", "You have three new messages"]
+    private func voices(_ b: Bench) -> Int { b.kit.parts.compactMap { $0 }.filter(b.library.talks).count }
+
+    @Test(arguments: [30, 60]) func nobodyTalksOnTheBench(sounds: Int) async throws {
+        let mac = try PretendMac(apps: ["Alpha", "Beta"], sounds: sounds)
+        try talk(mac.apps.appending(path: "Talk.app/Contents/Resources"), Self.lines)
+        let b = mac.bench(); await b.open(); #expect(await settled(b))
+        #expect(voices(b) == 0)
+        for k in stride(from: 0, to: keyCount, by: 3) { await another(b, k); #expect(b.library.verdicts[b.kit.parts[k]!.path] != nil, "nobody listened"); #expect(voices(b) == 0) }
+        for _ in 0..<4 { let k = b.kit; b.newParts(); #expect(await until(60) { b.kit != k }); #expect(voices(b) == 0) }
+        #expect(await until(90) { !b.library.isListening })
+        #expect(b.library.parts.filter(b.library.talks).count >= 6, "control: they are known as voices")
+        // A friend's order asks for sounds that are not here, and that a voice is nearest to.
+        var o = b.workOrder(); let v = b.library.parts.filter(b.library.talks)
+        for k in o.parts.indices { o.parts[k]!.path = "/Friend/\(k).wav"; o.parts[k]!.file = "friend\(k).wav"; o.parts[k]!.bytes = 1; o.parts[k]!.features = v[k % v.count].features }
+        o.groove.tempo = 71; let f = mac.root.appending(path: "o.workorder"); try o.encoded().write(to: f)
+        b.take([f], at: nil); #expect(await until(60) { b.groove.tempo == 71 }); #expect(voices(b) == 0, "a voice stood in")
+        // One that was asked for by name stays.
+        b.mount(v[0], on: 4); #expect(voices(b) == 1)
+        b.save(to: f); b.performUndo(); b.openWorkOrder(f); #expect(await until(60) { b.kit.parts[4] == v[0] })
+        // Where everybody talks, they may.
+        b.use(only: v[0].source); #expect(await until(60) { b.scope == v[0].source }); #expect(b.kit.parts.allSatisfy { $0?.source == v[0].source })
+        #expect(await settled(b))
+        b.swap(9); #expect(b.kit.parts[9] != nil)
+    }
+
+    @Test func aNewAppThatTalks() async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open(); a.rememberNow(); try await Task.sleep(for: .seconds(1))
+        try talk(mac.apps.appending(path: "Talk.app/Contents/Resources"), Array(Self.lines.prefix(4)))
+        let b = mac.bench(); await b.open()
+        #expect(b.library.newcomers.count == 4); #expect(b.newcomers.isEmpty, "voices were offered"); b.tryNewcomers(); #expect(voices(b) == 0)
+    }
+
+    @Test func theNextTwelveLeaveTheFirstTwelve() async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open(); a.rememberNow(); try await Task.sleep(for: .seconds(1))
+        try mac.install("Delta", sounds: 24, seed: 40); let b = mac.bench(); await b.open(); #expect(await settled(b))
+        func there() -> Int { Set(b.kit.parts.compactMap { $0 }.filter { $0.source.name == "Delta" }.map(\.path)).count }
+        #expect(b.offer.count == 12); b.tryNewcomers(); #expect(there() == 12); b.tryNewcomers(); #expect(there() == 24); #expect(await settled(b))
     }
 } }

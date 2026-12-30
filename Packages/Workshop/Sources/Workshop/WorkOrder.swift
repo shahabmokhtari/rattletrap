@@ -67,10 +67,11 @@ public struct WorkOrder: Codable, Sendable, Equatable {
         return o
     }
 
-    /// Rebuilds the kit from local sounds. `matched` counts the parts found exactly.
-    public func rebuild(from pool: [Part]) throws -> (kit: Kit, matched: Int, replaced: Int) {
+    /// Rebuilds the kit from local sounds. `matched` counts the parts found exactly, and `guessed` are the keys of the others,
+    /// which take the nearest of the `standIns`: a sound may be there without being fit to stand in for another.
+    public func rebuild(from pool: [Part], standIns: [Part]? = nil) throws -> (kit: Kit, matched: Int, replaced: Int, guessed: [Int]) {
         guard !pool.isEmpty else { throw Failure.empty }
-        var kit = Kit(), matched = 0, replaced = 0, used = Set<String>()
+        var kit = Kit(), matched = 0, guessed: [Int] = [], used = Set<String>()
         let byPath = Dictionary(pool.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         let byFile = Dictionary(grouping: pool) { "\($0.fileName)|\($0.bytes)" }
         for (key, spec) in parts.enumerated() {
@@ -82,10 +83,10 @@ public struct WorkOrder: Codable, Sendable, Equatable {
             }
         }
         for (key, spec) in parts.enumerated() where kit.parts[key] == nil {
-            guard let spec, let p = KitBuilder.nearest(to: spec.features, family: .of(key: key), in: pool, avoiding: used) else { continue }
-            kit.parts[key] = p; used.insert(p.path); replaced += 1
+            guard let spec, let p = KitBuilder.nearest(to: spec.features, family: .of(key: key), in: standIns ?? pool, avoiding: used) else { continue }
+            kit.parts[key] = p; used.insert(p.path); guessed.append(key)
         }
         kit.kept = Set((kept ?? []).filter { kit.parts.indices.contains($0) && kit.parts[$0] != nil })
-        return (kit, matched, replaced)
+        return (kit, matched, guessed.count, guessed)
     }
 }

@@ -34,6 +34,19 @@ groove from the nearest sounds it has. The same tune, played by a different comp
 Nothing leaves your Mac unless you send it, no app is changed, and there is no account, network access or permission to grant.
 The sounds belong to whoever made them: check before you publish an export.
 
+## What it looks like
+
+All of these are the running app, captured by itself.
+
+| | |
+|---|---|
+| ![Playing, in the dark](docs/screenshots/03-playing-dark.png) | ![Two sounds kept by their clamps](docs/screenshots/02-kept-light.png) |
+| The machine at work | Clamps hold the sounds you keep |
+| ![The catalogue](docs/screenshots/04-catalogue-light.png) | ![Only Mail](docs/screenshots/05-only-mail-dark.png) |
+| "water", in every app on this Mac | Nothing but Mail, and two sounds that were kept |
+
+<img src="docs/icon.png" width="128" alt="The icon: a red cam in a round hole, in pale green enamel">
+
 ## How to build it
 
 The app runs on macOS 15 or later. It was built with Xcode 27.2, the only version tried. There are no outside dependencies.
@@ -50,7 +63,7 @@ The app lands in `build/Release/Percussive Maintenance.app`. Or open `Percussive
 |---|---|
 | `Packages/Workshop` | Finding, measuring, tuning and mixing sounds. No interface |
 | `App/Sources` | The bench (Metal), catalogue, menus and audio engine |
-| `Tools/IconMaker` | Draws the icon |
+| `Tools/IconMaker` | Draws the icon, which is in `docs/icon.png` too |
 
 ## Strengths
 
@@ -65,7 +78,7 @@ The app lands in `build/Release/Percussive Maintenance.app`. Or open `Percussive
 - **It depends on what is installed.** A Mac without iMovie, GarageBand or Office has fewer and plainer sounds.
 - **Names come from file names.** The app tidies them, but `Cr Out 5 Zakb` stays a mystery.
 - **"Sounds like" is a guess**, and sometimes a funny one.
-- **The first launch works hard**: a few seconds of searching, then about a minute of
+- **The first launch works hard**: a few seconds of searching, then about half a minute of
   quiet listening in the background, or longer while the Mac is busy with something else.
 - **Nobody has listened to it yet.** It was built and measured unattended.
 - It is signed for local use only, so another Mac will warn about it.
