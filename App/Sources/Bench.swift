@@ -301,6 +301,7 @@ import Workshop
 
     func newParts() {
         guard isReady else { return }
+        pointed = nil   // the last thing done has the word, not a pointer at rest
         partsRequest = settled
         // Somebody hammering Return gets one more set when this one is in, not a queue of them.
         guard !isBuilding else { wantsMore = true; return }
