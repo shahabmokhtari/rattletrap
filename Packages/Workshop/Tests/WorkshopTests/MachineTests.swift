@@ -244,4 +244,11 @@ import Testing
         #expect(abs(Machinist.originalSeconds(part) - heard) < 0.03, "turns for \(Machinist.originalSeconds(part)) s, heard for \(heard) s")
         #expect(heard <= 10)
     }
+
+    /// Only six seconds are read. A rest at that point is not the end.
+    @Test func aRestDoesNotEndALongSound() throws {
+        let dir = try TempDir(); defer { dir.remove() }
+        let part = try dir.part("s.wav", tone(330, seconds: 5, decay: 0) + silence(1.5) + tone(330, seconds: 2, decay: 0))
+        #expect(abs(part.seconds - 8.5) < 0.01); #expect(abs(try #require(Machinist.original(part)).seconds - 8.5) < 0.05)
+    }
 }

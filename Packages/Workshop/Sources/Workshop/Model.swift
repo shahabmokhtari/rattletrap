@@ -127,7 +127,8 @@ public struct Part: Codable, Sendable, Identifiable, Hashable {
 
     public init(path: String, bytes: Int, source: Source, features: Features) {
         self.path = path; self.bytes = bytes; self.source = source; self.features = features
-        if features.onset + features.duration > Analyzer.readSeconds - 0.1 { length = AudioIO.seconds(path) }
+        // Only part of a long file is read, and that part may end in a rest. Short sounds need no second look.
+        if features.onset + features.duration > Analyzer.readSeconds / 2, let s = AudioIO.seconds(path), s > Analyzer.readSeconds - 0.1 { length = s }
     }
 
     public var fileName: String { (path as NSString).lastPathComponent }

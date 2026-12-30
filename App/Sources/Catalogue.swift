@@ -77,7 +77,7 @@ struct Catalogue: View {
             if query.allSatisfy(\.isWhitespace) { shelves } else if found.isEmpty { nothing } else { results(found) }
 
             Text(bench.library.isListening && !query.allSatisfy(\.isWhitespace) ? "Still sorting \(max(1, bench.library.count - bench.library.verdicts.count).formatted()) sounds by what they sound like. More may turn up."
-                 : "Pick a sound to hear it, then press the key it should live on. Drop an app here to use only its sounds.")
+                 : "Open a source and pick a sound to hear it, then press the key it should live on. Drop an app on the window to use only its sounds.")
                 .font(.system(size: 12)).lineSpacing(2).foregroundStyle(Color.inkSoft).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16).padding(.vertical, 12)
         }
@@ -102,6 +102,7 @@ struct Catalogue: View {
         // Back in the search field, keys are letters again, so nothing may still be waiting for one.
         .onChange(of: isSearching) { _, on in bench.isTyping = on; if on { bench.held = nil } }
         .onChange(of: selection) { _, id in pick(id) }
+        .onChange(of: query) { bench.typedAt = .now }
         .onChange(of: bench.held) { _, h in if h == nil { DispatchQueue.main.async { if bench.held == nil { selection = nil } } } }
     }
 

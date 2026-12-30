@@ -69,18 +69,22 @@ final class FreshMenu: NSMenu, NSMenuDelegate {
             BlockItem("Export Audio…", "e", refresh: ready { bench.groove.isAudible }) { Panels.export(bench) },
         ])
 
-        /// The undo manager of the text field being edited, if there is one. With nothing typed to take back,
-        /// the caret may still be there while the last thing done was done to the bench.
+        /// The undo manager of the text field being edited, if there is one.
         func typing() -> UndoManager? { (NSApp.keyWindow?.firstResponder as? NSText)?.undoManager }
+        /// The caret may stay in the search field while the bench is being changed. The last thing done is taken back first.
+        func text(_ can: KeyPath<UndoManager, Bool>) -> UndoManager? {
+            guard let u = typing(), u[keyPath: can] else { return nil }
+            return !isFree() || bench.typedAt > bench.changedAt || !bench.undo[keyPath: can] ? u : nil
+        }
         let edit = menu("Edit", [
             BlockItem("Undo", "z", refresh: { i in
-                let own = typing().flatMap { $0.canUndo ? $0 : nil }, u = own ?? bench.undo
+                let own = text(\.canUndo), u = own ?? bench.undo
                 i.title = u.undoMenuItemTitle; return u.canUndo && (own != nil || isFree())
-            }) { if let u = typing(), u.canUndo { u.undo() } else { bench.performUndo() } },
+            }) { if let u = text(\.canUndo) { u.undo() } else { bench.performUndo() } },
             BlockItem("Redo", "Z", .command, refresh: { i in
-                let own = typing().flatMap { $0.canRedo ? $0 : nil }, u = own ?? bench.undo
+                let own = text(\.canRedo), u = own ?? bench.undo
                 i.title = u.redoMenuItemTitle; return u.canRedo && (own != nil || isFree())
-            }) { if let u = typing(), u.canRedo { u.redo() } else { bench.performRedo() } }, line(),
+            }) { if let u = text(\.canRedo) { u.redo() } else { bench.performRedo() } }, line(),
             standard("Cut", #selector(NSText.cut(_:)), "x"), standard("Copy", #selector(NSText.copy(_:)), "c"),
             standard("Paste", #selector(NSText.paste(_:)), "v"), standard("Select All", #selector(NSText.selectAll(_:)), "a"), line(),
             BlockItem("Find a Sound…", "f", refresh: ready()) { bench.findASound() },

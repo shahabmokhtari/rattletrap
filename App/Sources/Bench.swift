@@ -85,7 +85,7 @@ import Workshop
         if let n = newSetAt, practice < n + 8, practice < 121 { return "Command-Z brings the last sounds back" }
         return switch practice {
         case 0: "Every disc is one sound"
-        case 1...12: "One turn is the whole sound. Wide is loud."
+        case 1...12: "One turn is one play. Wide is loud."
         case 13...70: scope == nil ? "Drop an app here to hear only its sounds" : nil
         case 71...120: "Everything stays the way you leave it"
         case 121...200: "Send a groove, and your friend’s Mac plays it"
@@ -123,6 +123,9 @@ import Workshop
     /// What had settled when New Sounds was last asked for.
     @ObservationIgnored private var partsRequest = 0
     @ObservationIgnored private var tempoBurst: Double = 0
+    /// When the bench last changed and when something was last typed. Command-Z takes back the later one.
+    @ObservationIgnored private(set) var changedAt = ContinuousClock.now
+    @ObservationIgnored var typedAt = ContinuousClock.now
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private let roots: @Sendable () -> [String]
     @ObservationIgnored private let stateStore: URL?
@@ -290,12 +293,12 @@ import Workshop
     }
 
     func audition(_ part: Part) {
-        let mixer = audio.mixer
+        let mixer = audio.mixer, wanted = held
         Task {
             guard let m = await Task.detached(operation: { Machinist.original(part) }).value else {
                 say(.problem(part.title, "\(part.fileName) could not be read."), for: 5); return
             }
-            guard held == part else { return }   // placed or put back before it was read
+            guard held == wanted else { return }   // placed or put back before it was read
             audio.wake()
             mixer.load(m.samples, key: Mixer.auditionKey)
             mixer.strike(Mixer.auditionKey)
@@ -631,7 +634,7 @@ import Workshop
     }
 
     private func registerUndo(from old: State, named name: String) {
-        isTakeOpen = false; hasTake = false; newSetAt = nil
+        isTakeOpen = false; hasTake = false; newSetAt = nil; changedAt = .now
         // Before the first sound there is nothing to go back to.
         guard !old.kit.isEmpty else { return }
         let isNew = !undo.isUndoing && !undo.isRedoing

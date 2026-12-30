@@ -9,6 +9,8 @@ public struct WorkOrder: Codable, Sendable, Equatable {
     public var parts: [Spec?]
     /// Name of the only app used, when the bench was limited to one.
     public var scope: String?
+    /// The keys whose sounds were kept.
+    public var kept: [Int]?
 
     public struct Spec: Codable, Sendable, Equatable {
         public var name: String
@@ -42,6 +44,7 @@ public struct WorkOrder: Codable, Sendable, Equatable {
     public init(groove: Groove, kit: Kit, scope: String?) {
         self.groove = groove
         self.scope = scope
+        kept = kit.kept.isEmpty ? nil : kit.kept.sorted()
         // Home folder paths carry the user's name. Nobody else can use them, so they stay here.
         let home = NSHomeDirectory()
         parts = kit.parts.enumerated().map { key, p in
@@ -82,6 +85,7 @@ public struct WorkOrder: Codable, Sendable, Equatable {
             guard let spec, let p = KitBuilder.nearest(to: spec.features, family: .of(key: key), in: pool, avoiding: used) else { continue }
             kit.parts[key] = p; used.insert(p.path); replaced += 1
         }
+        kit.kept = Set((kept ?? []).filter { kit.parts.indices.contains($0) && kit.parts[$0] != nil })
         return (kit, matched, replaced)
     }
 }

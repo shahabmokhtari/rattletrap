@@ -310,3 +310,25 @@ Measured: 117.6 frames a second under abuse, 437 MB.
 | 194 | `test.sh` could hide a failure behind messages from macOS itself | Filtered | Seen |
 
 Not changed: with a first-run library New Sounds can take a second on a very busy Mac; on a sorted one it took 0.1 to 0.2 s, ten times out of ten.
+
+## Round 11
+
+First-time user: nothing blocking. Designer: nothing embarrassing. Measured: 119.5 frames a second under abuse; memory over 480 New Sounds
+levels off at 464, 479, 484, 474, 476, 484 MB and falls to 201 MB at rest. At rest the app uses 0.0% of the processor. The search through all apps
+after a launch takes a few seconds on a quiet Mac and up to 40 on this one while other work keeps the disk busy (profiled: it is listing folders).
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 195 | "One turn is the whole sound" stood beside a sound that had just been trimmed | "One turn is one play", as in Help | Seen |
+| 196 | In the smallest window the line under the name was cut off in the middle of a fact | It gets shorter in whole facts: "Mail, copy 2, C3", then only the app | Seen |
+| 197 | The catalogue said to pick a sound while it showed only apps, and named another place to drop an app than Help | It says to open a source first, and to drop on the window | Seen |
+| 198 | A new disc was still see-through for one or two frames | Solid at once | Seen |
+| 199 | "Play the Whole Sound" in a disc's menu had gone silent. My own regression, from 180 | It checks that what is held has not changed, not that something is | Test |
+| 200 | Command-Z took back old typing instead of new sounds, after any search (185 covered only an unused field) | The last thing done is taken back first | Tests |
+| 201 | A work order forgot which sounds were kept | It remembers, and older files still open | Test |
+| 202 | A sound with a rest six seconds in was listed and played only up to the rest (one ringtone here) | The file is asked for its length | Test |
+| 203 | Record pressed at the very moment of the last note makes that note its own undo step | Not changed: nothing is lost, and it takes a robot | By test |
+
+Whole evenings of ordinary use (keep, swap, new sounds, record, search, place, save, reopen, undo all the way and back) are now tests too.
+
+Not changed, on purpose: Save shows only its icon when a long groove name leaves no room; discs fade while a sound waits for its key.

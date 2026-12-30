@@ -8,5 +8,5 @@ xcodebuild test -project PercussiveMaintenance.xcodeproj -scheme PercussiveMaint
 APP=$?
 wait
 # What macOS itself logs carries a date; what matters here does not.
-grep -hE 'recorded an issue|↳|error:|Test run with' build/test-core.log build/test-app.log | grep -vE '^20[0-9]{2}-' | cut -c1-220 | sort -u | head -${1:-40}
+grep -hE 'recorded an issue|↳|error:|Test run with' build/test-core.log build/test-app.log | grep -vE '^20[0-9]{2}-|↳ (Target Platform|Testing Library)' | cut -c1-220 | sort -u | head -${1:-40}
 [ "$APP" = 0 ] && [ "$(cat build/test-core.exit)" = 0 ] && echo "All tests passed." || { echo "Failures. Logs are in build/."; exit 1; }

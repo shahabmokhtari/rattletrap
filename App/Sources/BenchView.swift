@@ -165,7 +165,9 @@ struct Nameplate: View {
         if let n = bench.notice { return Words(title: n.title, line: n.line, isProblem: n.isProblem) }
         if let held = bench.held { return Words(title: held.title, line: "Press the key it should live on, where it is trimmed to suit the row. Command-F searches again.", short: "Press the key it should live on.", icon: held.source) }
         if let p = bench.plate {
-            return Words(title: p.part.title, line: describe(p), icon: p.part.source, key: p.key)
+            // The icon has said "from" already.
+            let short = describe(p).dropFirst(5).replacingOccurrences(of: ", tuned to ", with: ", ").replacing(/, \d+ semitones up/, with: "")
+            return Words(title: p.part.title, line: describe(p), short: short, icon: p.part.source, key: p.key)
         }
         if !bench.isReady { return Words(title: "Percussive Maintenance", line: bench.stage.parts.contains { $0.hasCam } ? "Choosing forty of \(lib.count.formatted()) sounds." : "Getting the sounds out.") }
         if let only = bench.scope, let n = lib.shelves.first(where: { $0.source == only })?.parts.count {
@@ -214,6 +216,9 @@ struct Nameplate: View {
                     if w.isProblem { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12 * z)).foregroundStyle(Color.ink) }
                     ViewThatFits(in: .horizontal) {
                         Text(w.line).lineLimit(1).fixedSize()
+                        if let short = w.short { Text(short).lineLimit(1).fixedSize() }
+                        // Better one whole fact than half of two.
+                        if w.key != nil, let icon = w.icon { Text(icon.name).lineLimit(1).fixedSize() }
                         Text(w.short ?? w.line).lineLimit(1).truncationMode(.tail)
                     }
                     .font(.system(size: 14 * z)).foregroundStyle(w.isProblem ? Color.ink : .inkSoft)

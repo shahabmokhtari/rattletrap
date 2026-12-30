@@ -981,3 +981,160 @@ extension NSApplication { @objc dynamic var pretendKeyWindow: NSWindow? { fakeKe
         #expect(!b.audio.isRunning)
     }
 }
+
+/// Whole stretches of ordinary use, from the menu to the last undo.
+extension Hands { @MainActor @Suite(.serialized) struct Evenings {   // inside, so that only one of them at a time pretends to be the key window
+    private func pegs(_ b: Bench) -> Int { b.groove.lanes.joined().compactMap { $0 }.count }
+    private func settled(_ b: Bench) async -> Bool {
+        await until(60) { (0..<keyCount).allSatisfy { b.kit.parts[$0] != nil && b.sound($0) != nil && b.stage.parts[$0].landsAt.isFinite && b.stage.parts[$0].looseAt == nil } }
+    }
+    private func same(_ b: Bench, _ s: Bench.State, _ what: String) {
+        #expect(b.state == s, "\(what)")
+        for f in Family.allCases { for i in 0..<Groove.steps where b.stage.pegs[f.rawValue][i] != b.groove[f, i] { Issue.record("\(what): peg differs") } }
+        #expect((0..<keyCount).allSatisfy { b.stage.parts[$0].kept == b.kit.kept.contains($0) }, "\(what): clamps")
+    }
+    private func window(_ v: NSView) -> NSWindow {
+        let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1180, height: 800), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+        w.contentView = v; return w
+    }
+
+    /// Right-click a disc, "Play the Whole Sound", as the menu itself does it.
+    @Test func playTheWholeSoundFromTheMenu() async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open(); a.rememberNow(); try await Task.sleep(for: .seconds(2))
+        // The second launch rings nothing, so the engine is off until something is played.
+        let b = mac.bench(); await b.open(); #expect(await settled(b))
+        let v = StageNSView(bench: b), w = window(v); defer { w.contentView = nil }
+        v.setFrameSize(NSSize(width: 1180, height: 800))
+        try #require(!b.audio.isRunning, "control: silent after a relaunch")
+        let c = v.plan.well(14), at = v.convert(NSPoint(x: c.x, y: c.y), to: nil)
+        let e = NSEvent.mouseEvent(with: .rightMouseDown, location: at, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        let m = try #require(v.menu(for: e))
+        let whole = try #require(m.items.first { $0.title == "Play the Whole Sound" }), play = try #require(m.items.first { $0.title == "Play" })
+        _ = whole.target?.perform(whole.action, with: whole)
+        #expect(await until(15) { b.audio.isRunning }, "whole sound: engine never woke, nothing was played; notice \(b.notice?.text ?? "none")")
+        // Control: the very same call with the sound held does play.
+        let p = try #require(b.kit.parts[14]); b.held = p; b.audition(p)
+        #expect(await until(15) { b.audio.isRunning }, "control: audition of a held sound wakes the engine")
+        b.held = nil
+        _ = play.target?.perform(play.action, with: play); #expect(b.shown == 14, "control: Play works")
+    }
+
+    @Test func anEveningAtTheBench() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open(); #expect(await settled(b))
+        var states = [b.state]
+        func did(_ what: String) { #expect(b.state != states.last, "\(what) changed nothing"); states.append(b.state) }
+        b.strike(0); b.strike(11); b.start()
+        b.toggleKept(3); did("keep")
+        b.swap(12); did("swap")
+        for i in 0..<3 { let k = b.kit; b.newParts(); #expect(await until(60) { b.kit != k }); did("new \(i)"); #expect(b.kit.parts[3] == states[0].kit.parts[3]) }
+        b.newGroove(); did("groove")
+        b.setTempo(b.groove.tempo == 100 ? 101 : 100); did("tempo")
+        b.toggleMute(.bass); did("mute")
+        let on = Set(b.kit.parts.compactMap { $0?.path }), p = b.library.parts.first { !on.contains($0.path) }!
+        b.held = p; b.audition(p); b.press(25); did("place"); #expect(b.kit.kept.contains(25))
+        b.use(only: b.library.shelves.first { $0.source.name == "Beta" }!.source); #expect(await until(60) { b.scope != nil }); did("only")
+        #expect((0..<keyCount).allSatisfy { b.kit.kept.contains($0) || b.kit.parts[$0]?.source.name == "Beta" })
+        b.use(only: nil); #expect(await until(60) { b.scope == nil }); did("everything")
+        b.stop(); #expect(await settled(b))
+        for round in 0..<2 {
+            for i in stride(from: states.count - 2, through: 0, by: -1) { b.performUndo(); same(b, states[i], "undo to \(i), round \(round)") }
+            #expect(!b.undo.canUndo, "something is left: \(b.undo.undoMenuItemTitle)")
+            for i in 1..<states.count { b.performRedo(); same(b, states[i], "redo to \(i), round \(round)") }
+            #expect(!b.undo.canRedo)
+        }
+        #expect(await settled(b))
+        b.rememberNow(); try await Task.sleep(for: .seconds(2))
+        let c = mac.bench(); await c.open(); #expect(await settled(c))
+        same(c, b.state, "relaunch")
+        for k in 0..<keyCount { #expect(c.sound(k)?.ratio == b.sound(k)?.ratio, "key \(k) has another pitch after relaunch") }
+        #expect(c.practice == b.practice)
+    }
+
+    @Test func twoPassesOverEachOther() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open(); #expect(await settled(b)); b.clearGroove(); b.setTempo(180)
+        let blank = b.groove
+        b.toggleRecording(); try #require(b.isRunning, "no output")
+        for k in [0, 11, 22] { b.strike(k); #expect(await until(20) { b.groove.lanes[Family.of(key: k).rawValue].contains { $0?.key == k } }) }
+        b.toggleRecording(); #expect(b.isRunning); #expect(b.hint?.contains("Command-Z") == true)
+        let one = b.groove; #expect(pegs(b) == 3)
+        try await Task.sleep(for: .seconds(3)); #expect(b.groove == one, "wrote while not recording")
+        b.strike(4); try await Task.sleep(for: .seconds(1)); #expect(b.groove == one, "wrote while not recording")
+        b.toggleRecording()
+        for k in [31, 36] { b.strike(k); #expect(await until(20) { b.groove.lanes[Family.of(key: k).rawValue].contains { $0?.key == k } }) }
+        b.toggleRunning(); #expect(!b.isRecording && !b.isRunning)
+        let two = b.groove; #expect(pegs(b) == 5, "\(pegs(b))")
+        b.performUndo(); #expect(b.groove == one); b.performUndo(); #expect(b.groove == blank)
+        b.performRedo(); #expect(b.groove == one); b.performRedo(); #expect(b.groove == two)
+    }
+
+    @Test func theCatalogueInTheWindow() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open(); #expect(await settled(b))
+        let host = NSHostingController(rootView: BenchView(bench: b))
+        let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1180, height: 800), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+        w.contentViewController = host; w.setContentSize(NSSize(width: 1180, height: 800)); w.orderBack(nil)
+        defer { w.contentViewController = nil; w.orderOut(nil) }
+        func find<T: NSView>(_ v: NSView, _ t: T.Type) -> [T] { ((v as? T).map { [$0] } ?? []) + v.subviews.flatMap { find($0, t) } }
+        func press(_ code: UInt16, _ s: String) { NSApp.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: code)!) }
+        b.findASound()
+        try #require(await until(30) { w.firstResponder is NSText }, "no caret in the search field")
+        #expect(await until(10) { b.isTyping })
+        let kit = b.kit
+        (w.firstResponder as! NSText).insertText("beta")
+        #expect(await until(20) { find(w.contentView!, NSTableView.self).contains { $0.numberOfRows >= 25 } }, "no results")
+        press(18, "1"); #expect(b.held == nil); #expect(b.kit == kit)
+        (w.firstResponder as? NSText)?.deleteBackward(nil)
+        try await Task.sleep(for: .seconds(1))
+        let table = try #require(find(w.contentView!, NSTableView.self).first { $0.numberOfRows >= 25 })
+        w.makeFirstResponder(table)
+        for r in [2, 5, 9, 4] { table.selectRowIndexes([r], byExtendingSelection: false); try await Task.sleep(for: .milliseconds(30)) }
+        try #require(await until(20) { b.held != nil }, "picking in the list holds nothing")
+        try await Task.sleep(for: .seconds(1))
+        let part = try #require(b.held); #expect(!b.isTyping)
+        press(14, "e")   // the third key of the second row
+        #expect(b.held == nil); #expect(b.kit.parts[12] == part || b.kit.parts.contains(part), "not placed")
+        #expect(await until(20) { table.selectedRow == -1 }, "the row stays picked")
+        b.isCatalogueOpen = false
+        #expect(await until(20) { w.firstResponder is StageNSView }, "keyboard not handed back: \(String(describing: w.firstResponder))"); #expect(!b.isTyping)
+        b.performUndo(); #expect(b.kit == kit)
+    }
+
+    @Test func aWorkOrderBringsEverythingBack() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open(); #expect(await settled(b))
+        b.toggleKept(3); b.toggleKept(20); b.toggleMute(.ticks); b.setTempo(133); b.setSwing(0.35)
+        let file = mac.root.appending(path: "mine.workorder"), was = b.state; b.save(to: file)
+        b.toggleKept(3); let k = b.kit; b.newParts(); #expect(await until(60) { b.kit.parts != k.parts }); b.newGroove(); b.toggleMute(.bass)
+        b.use(only: b.library.shelves[0].source); #expect(await until(60) { b.scope != nil })
+        b.openWorkOrder(file); #expect(await until(30) { b.groove == was.groove })
+        #expect(b.kit.parts == was.kit.parts); #expect(b.scope == nil)
+        #expect(b.kit.kept == was.kit.kept, "kept keys after reopening: \(b.kit.kept.sorted()), were \(was.kit.kept.sorted())")
+        #expect(await settled(b))
+    }
+
+    private func swizzle() {
+        let a = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.keyWindow))!, b = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.pretendKeyWindow))!
+        method_exchangeImplementations(a, b)
+    }
+    private func find<T: NSView>(_ v: NSView, _ t: T.Type) -> [T] { ((v as? T).map { [$0] } ?? []) + v.subviews.flatMap { find($0, t) } }
+    private func show(_ b: Bench) -> NSWindow {
+        let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1180, height: 800), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+        w.contentViewController = NSHostingController(rootView: BenchView(bench: b)); w.setContentSize(NSSize(width: 1180, height: 800)); w.orderBack(nil); return w
+    }
+
+    /// Search, clear the field, New Sounds with the mouse, Command-Z.
+    @Test(arguments: ["typed", "escape", "backspace", "wordsLeft"]) func undoAfterASearch(how: String) async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        let menu = MainMenu.make(bench: b, notes: {}), w = show(b)
+        let undo = try #require(menu.items.compactMap(\.submenu).flatMap(\.items).compactMap { $0 as? BlockItem }.first { $0.keyEquivalent == "z" })
+        swizzle(); fakeKey = w; defer { swizzle(); fakeKey = nil; w.contentViewController = nil; w.orderOut(nil) }
+        b.findASound(); try #require(await until(30) { w.firstResponder is NSText })
+        let t = w.firstResponder as! NSTextView
+        if how != "typed" { t.insertText("beta", replacementRange: NSRange(location: NSNotFound, length: 0)); try await Task.sleep(for: .milliseconds(500)); #expect(t.string == "beta") }
+        if how == "escape" { t.doCommand(by: #selector(NSResponder.cancelOperation(_:))); #expect(await until(10) { t.string.isEmpty }, "escape did not clear") }
+        if how == "backspace" { for _ in 0..<4 { t.deleteBackward(nil) }; #expect(t.string.isEmpty) }
+        try await Task.sleep(for: .milliseconds(500))
+        let kit = b.kit; b.newParts(); #expect(await until(60) { b.kit != kit && b.undo.canUndo })
+        #expect(w.firstResponder is NSText); #expect(undo.validateMenuItem(undo))
+        let title = undo.title; _ = undo.target?.perform(undo.action, with: undo)
+        #expect(b.kit == kit, "\(how): Command-Z is \"\(title)\", field now \"\(t.string)\", sounds not brought back; hint \(b.hint ?? "-")")
+    }
+} }

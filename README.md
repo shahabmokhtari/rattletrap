@@ -43,7 +43,7 @@ The app runs on macOS 15 or later. It was built with Xcode 27.2, the only versio
 ```
 
 The app lands in `build/Release/Percussive Maintenance.app`. Or open `PercussiveMaintenance.xcodeproj` and press Run.
-`./test.sh` runs all the tests in about two minutes, once built. The project file is generated from `project.yml` with
+`./test.sh` runs all the tests in two to four minutes, once built. The project file is generated from `project.yml` with
 [XcodeGen](https://github.com/yonaskolb/XcodeGen), which you need only if you add files.
 
 | Folder | |
