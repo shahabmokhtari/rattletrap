@@ -213,7 +213,7 @@ struct Nameplate: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(w.title).font(.stamped(34 * z)).help(w.key.flatMap { bench.kit.parts[$0]?.fileName } ?? w.title).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.6)
                     .accessibilityLabel(w.key.map { "\(letters[$0]): \(w.title)" } ?? w.title)
-                HStack(spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
                     if w.isProblem { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12 * z)).foregroundStyle(Color.ink) }
                     ViewThatFits(in: .horizontal) {
                         Text(w.line).lineLimit(1).fixedSize()
@@ -225,10 +225,10 @@ struct Nameplate: View {
                     .font(.system(size: 14 * z)).foregroundStyle(w.isProblem ? Color.ink : .inkSoft)
                     // What can be done with it, and the shortcut that does it, while it is still under your finger.
                     if let k = w.key, bench.isShownByHand {
-                        HStack(spacing: 14) {
-                            Button { bench.swap(k) } label: { HStack(spacing: 5) { Text("Swap").underline(true, color: .inkSoft.opacity(0.5)); Legend(text: "⇧ \(letters[k])") } }
+                        HStack(alignment: .firstTextBaseline, spacing: 14) {
+                            Button { bench.swap(k) } label: { HStack(alignment: .firstTextBaseline, spacing: 5) { Text("Swap").underline(true, color: .inkSoft.opacity(0.5)); Legend(text: "⇧ \(letters[k])") } }
                                 .help("Swap this sound for another like it")
-                            Button { bench.toggleKept(k) } label: { HStack(spacing: 5) { Text(bench.kit.kept.contains(k) ? "Release" : "Keep").underline(true, color: .inkSoft.opacity(0.5)); Legend(text: "⌥ \(letters[k])") } }
+                            Button { bench.toggleKept(k) } label: { HStack(alignment: .firstTextBaseline, spacing: 5) { Text(bench.kit.kept.contains(k) ? "Release" : "Keep").underline(true, color: .inkSoft.opacity(0.5)); Legend(text: "⌥ \(letters[k])") } }
                                 .help(bench.kit.kept.contains(k) ? "Let this sound go with the others again" : "Keep this sound when you ask for new ones")
                         }
                         .buttonStyle(LineButtonStyle()).fixedSize().padding(.leading, 10)
@@ -251,7 +251,7 @@ private struct Whereabouts: View {
         // The second line shares its baseline with the one on the left.
         VStack(alignment: .trailing, spacing: 5 * z) {
             if bench.library.phase == .looking {
-                Text("\(bench.library.count.formatted()) sounds").font(.stamped(20 * z)).monospacedDigit().foregroundStyle(Color.ink).padding(.top, 9)
+                Text("\(bench.library.count.formatted()) sounds").font(.stamped(20 * z)).monospacedDigit().foregroundStyle(Color.ink).padding(.top, 4.5)
             } else if bench.isReady {
                 Button { bench.isCatalogueOpen.toggle() } label: {
                     HStack(spacing: 8) {

@@ -54,3 +54,9 @@ Newest last.
     number, and the newest one that works out decides.
 29. **Nobody reaches the bench unheard.** Every sound the app chooses is listened to first, even if that takes a moment,
     because one voice in a drum kit gives the whole idea away. A sound somebody asks for by name is theirs to choose, voice or not.
+30. **Command-Z takes back what has not come yet.** What was asked for last goes first, even while it is still on its way, and
+    the menu names it. The change before it stays.
+31. **Listen first to what is scarce.** In the first half minute the app listens to a few sounds for every row before the
+    rest, so that new sounds are both quick and new.
+32. **When polishing stops.** The brief asks for at least five rounds, and for going on until one is clean. Eighteen were run.
+    A finding that needs two requests within a fraction of a second was still fixed when the fix was small.

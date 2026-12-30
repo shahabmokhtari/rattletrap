@@ -145,8 +145,10 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
     // Cam
     float2 turn = float2(cos(n.rot), sin(n.rot));
     float lift = n.lift, zoom = n.zoom * (1 + 0.05 * lift);
-    float2 toward = -L * (0.045 + 0.11 * lift + 0.35 * (n.zoom - 1));
-    float soft = 0.05 + 0.07 * lift + 0.30 * (n.zoom - 1);
+    // Only what comes nearer throws a wider shadow. Below zero the edge would turn inside out and darken the whole well.
+    float nearer = max(n.zoom - 1, 0.0);
+    float2 toward = -L * (0.045 + 0.11 * lift + 0.35 * nearer);
+    float soft = 0.05 + 0.07 * lift + 0.30 * nearer;
     float ds = camDistance(cams, p - toward, turn, n.slice, zoom);
     // The shadow falls into the well, not across the bed around it.
     float shadow = smoothstep(soft, -soft, ds) * 0.62 * smoothstep(1.0 + aa, 1.0 - aa, r / mix(1.0, 1.35, saturate((n.zoom - 1) * 4)));

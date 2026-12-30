@@ -426,3 +426,13 @@ under abuse, 428 MB; idle 0.1 percent, 179 MB; shortcuts and the work order roun
 | 243 | The catalogue promised only an app's sounds, though kept ones stay; Help did not say what to type into the grid | Both say so | Seen |
 | 244 | "Try 12 new sounds" could offer sounds that New Sounds had put on the bench already, and then put them on a second key | What is on the bench is not offered | Test |
 | 245 | A maker's folder in Applications with loose sounds beside its apps played only the loose ones when dropped; some system bundles that share a name said they held none | A drop means everything inside it, and a shelf keeps what it has from other places | Tests |
+
+## Round 18
+
+First-time user: nothing blocking or annoying. Designer: nothing embarrassing and nothing real. Measured: 115.4 frames a second under abuse, 457 MB; shortcuts
+and the work order round trip pass; no crash.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 246 | While discs were exchanged some wells went dark for a moment. Two rounds had called it taste, but it was a fault: the shadow of a shrinking disc turned inside out | It cannot any more | Seen, frame by frame |
+| 247 | The header moved by a point or more when loading ended, and when Swap and Keep appeared | One baseline for all of it | Seen, at two sizes |
