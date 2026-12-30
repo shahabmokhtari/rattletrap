@@ -2,9 +2,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 import Workshop
 
-extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemaintenance.workorder", conformingTo: .json) }
+extension UTType { static let workOrder = UTType(exportedAs: "app.awesomehq.rattletrap.workorder", conformingTo: .json) }
 
-@main @MainActor enum PercussiveMaintenanceApp {
+@main @MainActor enum RattletrapApp {
     private static let delegate = AppDelegate()
     static func main() {
         let app = NSApplication.shared
@@ -38,7 +38,7 @@ extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemain
     func applicationDidFinishLaunching(_ n: Notification) {
         // Unit tests drive their own bench.
         guard NSClassFromString("XCTestCase") == nil else { return }
-        let w = Self.plate(BenchView(bench: bench), title: "Percussive Maintenance", id: "bench", style: [.miniaturizable, .resizable])
+        let w = Self.plate(BenchView(bench: bench), title: "Rattletrap", id: "bench", style: [.miniaturizable, .resizable])
         w.contentMinSize = NSSize(width: 820, height: 560)
         w.collectionBehavior.insert(.fullScreenPrimary)
         w.delegate = self

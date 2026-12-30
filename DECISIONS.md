@@ -2,7 +2,7 @@
 
 Newest last.
 
-1. **Idea: Percussive Maintenance.** See UNIQUENESS.md. The name is the old joke for hitting a machine until it works.
+1. **Idea: an instrument made of the sounds inside your apps.** See UNIQUENESS.md.
 2. **Nothing is synthesised or bundled.** Every sound comes from the user's Mac. Missing drums are *machined* from
    sounds that exist (pitched, trimmed, filtered), never faked. The claim must stay literally true.
 3. **No language model.** The diary prototype showed what bolted-on prose looks like. On-device machine learning is
@@ -62,3 +62,11 @@ Newest last.
     A finding that needs two requests within a fraction of a second was still fixed when the fix was small.
     Round 23 was clean and is the last. The rounds before it each found one smaller bug, the last four of one family (two parts
     of the screen naming different keys), until the rule moved from the view into the model.
+33. **The name is Rattletrap.** It was built under the name Percussive Maintenance, the old joke for hitting a machine until
+    it works: funny, but long, hard to say and hard to type. A rattletrap is a machine that rattles, a trap set is a drum kit,
+    and no Mac app of that name was found.
+34. **The pictures show Apple's sounds only.** They were taken with the search limited to macOS and Apple's own apps, so that they
+    look like something anyone can get and say nothing about whose Mac it was.
+35. **The website makes its own sounds and says so.** A web page cannot look inside a Mac, and publishing other people's sounds
+    is not ours to do. So the page works its sounds out in the browser, cuts their discs with the app's own sums, and tells the
+    visitor that the app does the opposite.

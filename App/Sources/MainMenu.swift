@@ -42,7 +42,7 @@ final class FreshMenu: NSMenu, NSMenuDelegate {
         func sub(_ menu: NSMenu) -> NSMenuItem { let i = NSMenuItem(title: menu.title, action: nil, keyEquivalent: ""); i.submenu = menu; return i }
         func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenu { let m = NSMenu(title: title); m.items = items; return m }
         let line = { NSMenuItem.separator() }
-        let name = "Percussive Maintenance"
+        let name = "Rattletrap"
 
         let services = NSMenu(title: "Services")
         let app = menu(name, [

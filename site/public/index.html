@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rattletrap: play the sounds hidden inside your Mac</title>
+<meta name="description" content="Rattletrap is a Mac app that finds every sound buried in your apps, cuts each one into a metal disc, and puts forty of them under your keyboard. Try the machine right here.">
+<link rel="canonical" href="https://rattletrap.awesomehq.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rattletrap">
+<meta property="og:title" content="Your Mac is full of sounds nobody plays">
+<meta property="og:description" content="Rattletrap finds them all and puts forty under your keyboard. Try the machine in your browser.">
+<meta property="og:url" content="https://rattletrap.awesomehq.app/">
+<meta property="og:image" content="https://rattletrap.awesomehq.app/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Forty coloured metal discs in round wells, laid out like a keyboard">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#B0C0B7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#23332E" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/assets/icon-64.png" type="image/png">
+<link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="preload" href="/assets/fonts/D-DIN-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/js/lamp.js"></script>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/js/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#shape-title">Skip the machine</a>
+
+<header class="bar">
+  <a class="mark" href="/"><img src="/assets/icon-128.png" width="34" height="34" alt="">Rattletrap</a>
+  <div class="bar-end">
+    <button type="button" id="bar-stop" hidden>Stop the machine</button>
+    <button type="button" id="lamp"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3ZM9.8 18.5h4.4M10.6 21h2.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Lights off</span></button>
+  </div>
+</header>
+
+<main>
+<section class="hero" aria-labelledby="top">
+  <h1 id="top">Your Mac is full of sounds nobody plays.</h1>
+  <p class="lede">Rattletrap finds every one, cuts it into a metal disc, and puts forty of them under your keyboard. <span class="keys-only">Go on, press some keys.</span><span class="touch-only">Go on, tap a few.</span></p>
+
+  <div class="plate" id="plate"><strong id="plate-title">Press any key</strong> <span id="plate-line">Or click a disc.</span></div>
+  <div class="bench" id="bench" role="group" aria-label="The machine: forty sounds and a groove">
+    <picture class="still"><img src="/assets/shots/ready-light.webp" width="1600" height="1086" alt="The Rattletrap window: forty metal discs laid out like a keyboard, over a grid of coloured pegs"></picture>
+    <canvas aria-hidden="true"></canvas>
+    <div id="wells" role="group" aria-label="Forty sounds"></div>
+    <div id="rail" role="group" aria-label="The groove: five rows of thirty-two holes"></div>
+  </div>
+  <div class="controls">
+    <button type="button" class="filled" id="start"><span>Start</span> <kbd>space</kbd></button>
+    <button type="button" id="new-sounds">New sounds <kbd>return</kbd></button>
+    <button type="button" id="new-groove">New groove <kbd>shift return</kbd></button>
+    <p id="groove-name"></p>
+  </div>
+  <p class="note">A web page can’t look inside your Mac, so this one makes up its own sounds as it goes. The app makes nothing up: it plays only what it finds.</p>
+</section>
+
+<section class="shape" id="shape" aria-labelledby="shape-title">
+  <div class="shape-words">
+    <h2 id="shape-title">The shape is the sound</h2>
+    <p>Take the loudness of a sound, from its first moment to its last. Roll it up until the ends meet. That is the disc.</p>
+    <p>One turn is one play, starting at the top, and the further out the edge, the louder it is. A click comes out as a needle, a bell as a snail shell, a rattle has teeth.</p>
+    <p class="shape-now"><strong id="shape-name"></strong> <span id="shape-length"></span></p>
+    <div class="row">
+      <button type="button" class="filled" id="shape-play">Play it</button>
+      <button type="button" id="shape-next">Another sound</button>
+    </div>
+    <div class="own">
+      <input type="file" id="file" accept="audio/*,.wav,.aif,.aiff,.mp3,.m4a,.caf,.ogg,.flac">
+      <label for="file">Cut a sound of your own</label>
+      <button type="button" id="to-bench" hidden>Put it on the machine</button>
+      <p id="own-note" role="status">You can also drop a sound file anywhere on this page. It stays in this window and is never uploaded.</p>
+    </div>
+  </div>
+  <div class="shape-picture">
+    <div class="shape-canvas"><canvas role="img"></canvas></div>
+    <label class="slide"><span>Flat</span><input type="range" min="0" max="100" value="0" aria-label="Roll the sound up into a disc"><span>Rolled up</span></label>
+  </div>
+</section>
+
+<section class="app" id="app" aria-labelledby="app-title">
+  <h2 id="app-title">In the app, they’re real</h2>
+  <p class="lede">On a Mac with nothing but Apple’s own apps, Rattletrap found 1,721 different sounds in 52 places. Other apps you install bring their own.</p>
+  <div class="views">
+    <div class="view-names" role="group" aria-label="Pictures of the app">
+      <button type="button" aria-pressed="true" data-view="playing"><strong>Let it play</strong><span>Six kinds of groove, played by whatever is on the discs. Move the pegs, or record your own hits into it.</span></button>
+      <button type="button" aria-pressed="false" data-view="catalogue"><strong>Find a sound by what it’s like</strong><span>Search for “water” and get everything that is called that, or only sounds like it. The listening happens on your Mac.</span></button>
+      <button type="button" aria-pressed="false" data-view="mail"><strong>Drop an app on it</strong><span>Now you hear only that app. Mail has four sounds. They make a fine drum kit.</span></button>
+    </div>
+    <div class="view-pictures">
+      <figure data-view="playing"><img class="by-day" src="/assets/shots/playing-light.webp" width="1600" height="1086" alt="The app playing: a bar crosses the grid and the struck discs shine" loading="lazy"><img class="by-night" src="/assets/shots/playing-dark.webp" width="1600" height="1086" alt="The app playing: a bar crosses the grid and the struck discs shine" loading="lazy"></figure>
+      <figure data-view="catalogue" hidden><img class="by-day" src="/assets/shots/catalogue-light.webp" width="1600" height="862" alt="The catalogue open beside the discs, listing sounds found for the word water" loading="lazy"><img class="by-night" src="/assets/shots/catalogue-dark.webp" width="1600" height="862" alt="The catalogue open beside the discs, listing sounds found for the word water" loading="lazy"></figure>
+      <figure data-view="mail" hidden><img class="by-day" src="/assets/shots/mail-light.webp" width="1600" height="1086" alt="All forty keys filled from the four sounds in Mail, with punch marks telling the copies apart" loading="lazy"><img class="by-night" src="/assets/shots/mail-dark.webp" width="1600" height="1086" alt="All forty keys filled from the four sounds in Mail, with punch marks telling the copies apart" loading="lazy"></figure>
+    </div>
+  </div>
+</section>
+
+<section class="send" aria-labelledby="send-title">
+  <h2 id="send-title">Send the tune, not the sounds</h2>
+  <div class="send-words">
+    <p>A work order is your groove as a small file with no audio in it. Your friend’s Mac rebuilds it from the closest sounds it has: the same tune, played by a different computer.</p>
+    <p>This page can do that with a link. Whoever opens it gets the pegs you set, on sounds of their own.</p>
+    <div class="row"><button type="button" class="filled" id="copy">Copy a link to the groove above</button></div>
+    <p id="copied" role="status"></p>
+    <input id="link" type="text" readonly hidden aria-label="Link to the groove">
+  </div>
+</section>
+
+<section class="asks" aria-labelledby="asks-title">
+  <div class="rating">
+    <i></i><i></i><i></i><i></i>
+    <h2 id="asks-title">What it asks of you</h2>
+    <dl>
+      <div><dt>A Mac</dt><dd>macOS 15 or later. Built for Apple silicon and Intel, though nobody has tried it on a real Intel Mac yet.</dd></div>
+      <div><dt>Permission</dt><dd>None. It reads only what any app may read.</dd></div>
+      <div><dt>The internet</dt><dd>Never. Nothing leaves your Mac unless you send it.</dd></div>
+      <div><dt>An account</dt><dd>No.</dd></div>
+      <div><dt>Your apps</dt><dd>Left exactly as they were. It only listens.</dd></div>
+      <div><dt>Some care</dt><dd>The sounds belong to whoever made them. Check before you publish what you record.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="get" id="get" aria-labelledby="get-title">
+  <img src="/assets/icon-512.webp" width="200" height="200" alt="The Rattletrap icon: a red disc with teeth, in a round well of pale green enamel" loading="lazy">
+  <div>
+    <h2 id="get-title">Not out yet</h2>
+    <p>Rattletrap works, and it’s waiting for its release. Awesome HQ will say when you can have it.</p>
+    <div class="row"><a class="button filled" id="get-link" href="https://awesomehq.app/">Go to Awesome HQ</a></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p>Rattletrap is made by <a href="https://awesomehq.app/">Awesome HQ</a>.</p>
+  <p><a href="/privacy/">Privacy</a> <a href="https://awesomehq.app/support/">Support</a> <a href="/assets/fonts/OFL-1.1.txt">Set in D-DIN, by Datto</a></p>
+  <p class="small">Mac, Mail, iMovie and GarageBand are trademarks of Apple Inc. Apple has nothing to do with this app.</p>
+</footer>
+<div id="drop" hidden><p>Let go to cut it into a disc</p></div>
+</body>
+</html>

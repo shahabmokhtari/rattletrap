@@ -169,7 +169,7 @@ struct Nameplate: View {
             let short = describe(p).dropFirst(5).replacingOccurrences(of: ", tuned to ", with: ", ").replacing(/, \d+ semitones up/, with: "")
             return Words(title: p.part.title, line: describe(p), short: short, icon: p.part.source, key: p.key)
         }
-        if !bench.isReady { return Words(title: "Percussive Maintenance", line: bench.stage.parts.contains { $0.hasCam } ? "Choosing forty of \(lib.count.formatted()) sounds." : "Getting the sounds out.") }
+        if !bench.isReady { return Words(title: "Rattletrap", line: bench.stage.parts.contains { $0.hasCam } ? "Choosing forty of \(lib.count.formatted()) sounds." : "Getting the sounds out.") }
         if let only = bench.scope, let n = lib.shelves.first(where: { $0.source == only })?.parts.count {
             return Words(title: "Press any key", line: n == 1 ? "One sound from \(only.name), under every key." : n < keyCount ? "\(n) sounds from \(only.name), spread over forty keys." : "Forty of the \(n.formatted()) sounds inside \(only.name) are under your fingers.", icon: only)
         }

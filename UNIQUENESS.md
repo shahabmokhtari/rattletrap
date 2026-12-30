@@ -1,6 +1,6 @@
 # Uniqueness
 
-**Chosen idea: Percussive Maintenance.** Your Mac has thousands of sounds buried inside its apps.
+**Chosen idea: Rattletrap** (called Percussive Maintenance while it was built). Your Mac has thousands of sounds buried inside its apps.
 This finds them all and puts them under your keyboard as an instrument.
 
 **Result: no equivalent found** (searched 29 December 2026). That is the outcome of the searches listed
@@ -69,7 +69,8 @@ KVR: auto sort samples from hard drive random drum kit generator ·
 App Store: sampler finds sounds already on your Mac ·
 drag any Mac app onto it to turn the app's own sounds into a drum kit ·
 share a beat pattern file that plays with the recipient's own computer sounds ·
-"Percussive Maintenance" app (no product by that name found).
+"Percussive Maintenance" app (no product by that name found) ·
+"Rattletrap" app (App Store, Homebrew and GitHub: no Mac or music app by that name).
 
 The other five ideas had 13 to 26 searches each over the same places: the diary 19 (first-person machine journals,
 dark-wake explainers, Setapp, App Store, GitHub, Hacker News wording), the graveyard 15, the voice choir 21

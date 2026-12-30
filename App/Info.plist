@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Percussive Maintenance</string>
+	<string>Rattletrap</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -17,7 +17,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.percussivemaintenance.workorder</string>
+				<string>app.awesomehq.rattletrap.workorder</string>
 			</array>
 		</dict>
 		<dict>
@@ -59,9 +59,9 @@
 				<string>public.json</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>Percussive Maintenance Work Order</string>
+			<string>Rattletrap Work Order</string>
 			<key>UTTypeIdentifier</key>
-			<string>com.percussivemaintenance.workorder</string>
+			<string>app.awesomehq.rattletrap.workorder</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>

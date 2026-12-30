@@ -15,10 +15,10 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "396F893D2B4BA300EB2129D5"
+               BlueprintIdentifier = "7E27A3ACCC52A4A56B9E3C61"
                BuildableName = "BenchTests.xctest"
                BlueprintName = "BenchTests"
-               ReferencedContainer = "container:PercussiveMaintenance.xcodeproj">
+               ReferencedContainer = "container:Rattletrap.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
          <BuildActionEntry
@@ -29,10 +29,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "BA1427B00F61E97771BCFE89"
-               BuildableName = "PercussiveMaintenance.app"
-               BlueprintName = "PercussiveMaintenance"
-               ReferencedContainer = "container:PercussiveMaintenance.xcodeproj">
+               BlueprintIdentifier = "2800140D919B7FE08D278007"
+               BuildableName = "Rattletrap.app"
+               BlueprintName = "Rattletrap"
+               ReferencedContainer = "container:Rattletrap.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -46,10 +46,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "BA1427B00F61E97771BCFE89"
-            BuildableName = "PercussiveMaintenance.app"
-            BlueprintName = "PercussiveMaintenance"
-            ReferencedContainer = "container:PercussiveMaintenance.xcodeproj">
+            BlueprintIdentifier = "2800140D919B7FE08D278007"
+            BuildableName = "Rattletrap.app"
+            BlueprintName = "Rattletrap"
+            ReferencedContainer = "container:Rattletrap.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -58,10 +58,10 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "396F893D2B4BA300EB2129D5"
+               BlueprintIdentifier = "7E27A3ACCC52A4A56B9E3C61"
                BuildableName = "BenchTests.xctest"
                BlueprintName = "BenchTests"
-               ReferencedContainer = "container:PercussiveMaintenance.xcodeproj">
+               ReferencedContainer = "container:Rattletrap.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -82,10 +82,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "BA1427B00F61E97771BCFE89"
-            BuildableName = "PercussiveMaintenance.app"
-            BlueprintName = "PercussiveMaintenance"
-            ReferencedContainer = "container:PercussiveMaintenance.xcodeproj">
+            BlueprintIdentifier = "2800140D919B7FE08D278007"
+            BuildableName = "Rattletrap.app"
+            BlueprintName = "Rattletrap"
+            ReferencedContainer = "container:Rattletrap.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
@@ -101,10 +101,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "BA1427B00F61E97771BCFE89"
-            BuildableName = "PercussiveMaintenance.app"
-            BlueprintName = "PercussiveMaintenance"
-            ReferencedContainer = "container:PercussiveMaintenance.xcodeproj">
+            BlueprintIdentifier = "2800140D919B7FE08D278007"
+            BuildableName = "Rattletrap.app"
+            BlueprintName = "Rattletrap"
+            ReferencedContainer = "container:Rattletrap.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

@@ -1,6 +1,6 @@
-name: PercussiveMaintenance
+name: Rattletrap
 options:
-  bundleIdPrefix: com.percussivemaintenance
+  bundleIdPrefix: app.awesomehq
   deploymentTarget: { macOS: "15.0" }
   createIntermediateGroups: true
 configs: { Debug: debug, Release: release, Harness: debug }
@@ -24,7 +24,7 @@ settings:
 packages:
   Workshop: { path: Packages/Workshop }
 targets:
-  PercussiveMaintenance:
+  Rattletrap:
     type: application
     platform: macOS
     sources:
@@ -34,16 +34,16 @@ targets:
     dependencies: [{ package: Workshop }]
     settings:
       base:
-        PRODUCT_NAME: Percussive Maintenance
-        PRODUCT_MODULE_NAME: PercussiveMaintenance
-        PRODUCT_BUNDLE_IDENTIFIER: com.percussivemaintenance.app
+        PRODUCT_NAME: Rattletrap
+        PRODUCT_MODULE_NAME: Rattletrap
+        PRODUCT_BUNDLE_IDENTIFIER: app.awesomehq.rattletrap
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: App/Info.plist
         COMBINE_HIDPI_IMAGES: YES
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Percussive Maintenance
+        CFBundleDisplayName: Rattletrap
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.music
@@ -52,14 +52,14 @@ targets:
           - CFBundleTypeName: Work Order
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner
-            LSItemContentTypes: [com.percussivemaintenance.workorder]
+            LSItemContentTypes: [app.awesomehq.rattletrap.workorder]
           - CFBundleTypeName: Application
             CFBundleTypeRole: Viewer
             LSHandlerRank: None
             LSItemContentTypes: [com.apple.application-bundle]
         UTExportedTypeDeclarations:
-          - UTTypeIdentifier: com.percussivemaintenance.workorder
-            UTTypeDescription: Percussive Maintenance Work Order
+          - UTTypeIdentifier: app.awesomehq.rattletrap.workorder
+            UTTypeDescription: Rattletrap Work Order
             UTTypeConformsTo: [public.json]
             UTTypeTagSpecification:
               public.filename-extension: [workorder]
@@ -67,16 +67,16 @@ targets:
     type: bundle.unit-test
     platform: macOS
     sources: [App/Tests]
-    dependencies: [{ target: PercussiveMaintenance }, { package: Workshop }]
+    dependencies: [{ target: Rattletrap }, { package: Workshop }]
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: com.percussivemaintenance.tests
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Percussive Maintenance.app/Contents/MacOS/Percussive Maintenance
+        PRODUCT_BUNDLE_IDENTIFIER: app.awesomehq.rattletrap.tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Rattletrap.app/Contents/MacOS/Rattletrap
         BUNDLE_LOADER: $(TEST_HOST)
 schemes:
-  PercussiveMaintenance:
-    build: { targets: { PercussiveMaintenance: all, BenchTests: [test] } }
+  Rattletrap:
+    build: { targets: { Rattletrap: all, BenchTests: [test] } }
     run: { config: Debug }
     test: { config: Debug, targets: [BenchTests] }
     archive: { config: Release }

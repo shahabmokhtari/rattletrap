@@ -28,7 +28,7 @@ public struct WorkOrder: Codable, Sendable, Equatable {
         public var errorDescription: String? {
             switch self {
             case .unreadable: "This work order is damaged or is not a work order."
-            case .newer: "This work order was made by a newer version of Percussive Maintenance."
+            case .newer: "This work order was made by a newer version of Rattletrap."
             case .empty: "There are no sounds on the bench to rebuild this work order with."
             }
         }

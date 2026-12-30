@@ -6,7 +6,7 @@ import MetalKit
 import SoundAnalysis
 import Testing
 import Workshop
-@testable import PercussiveMaintenance
+@testable import Rattletrap
 
 /// A small pretend Mac: a few apps full of generated sounds, in a temporary folder.
 @MainActor final class PretendMac {

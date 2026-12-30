@@ -1,6 +1,8 @@
-# Percussive Maintenance
+# Rattletrap
 
 **It finds every sound buried in your Mac's apps and puts forty of them under your keyboard as an instrument.**
+
+Try the machine in your browser: [rattletrap.awesomehq.app](https://rattletrap.awesomehq.app)
 
 ![The bench](docs/screenshots/01-ready-light.png)
 
@@ -36,14 +38,14 @@ The sounds belong to whoever made them: check before you publish an export.
 
 ## What it looks like
 
-All of these are the running app, captured by itself.
+All of these are the running app, captured by itself. For the pictures it searched only macOS and Apple's own apps.
 
 | | |
 |---|---|
 | ![Playing, in the dark](docs/screenshots/03-playing-dark.png) | ![Two sounds kept by their clamps](docs/screenshots/02-kept-light.png) |
 | The machine at work | Clamps hold the sounds you keep |
 | ![The catalogue](docs/screenshots/04-catalogue-light.png) | ![Only Mail](docs/screenshots/05-only-mail-dark.png) |
-| "water", in every app on this Mac | Nothing but Mail, and two sounds that were kept |
+| Everything that is called or sounds like "water" | Nothing but Mail, and two sounds that were kept |
 
 <img src="docs/icon.png" width="128" alt="The icon: a red cam in a round hole, in pale green enamel">
 
@@ -55,8 +57,8 @@ The app runs on macOS 15 or later. It was built with Xcode 27.2, the only versio
 ./build.sh Release
 ```
 
-The app lands in `build/Release/Percussive Maintenance.app`. Or open `PercussiveMaintenance.xcodeproj` and press Run.
-`./test.sh` runs all the tests in about ten minutes. The project file is generated from `project.yml` with
+The app lands in `build/Release/Rattletrap.app`. Or open `Rattletrap.xcodeproj` and press Run.
+`./test.sh` runs all the tests in about ten minutes. The website is deployed from `site` with `npx wrangler deploy`. The project file is generated from `project.yml` with
 [XcodeGen](https://github.com/yonaskolb/XcodeGen), which you need only if you add files.
 
 | Folder | |
@@ -64,6 +66,7 @@ The app lands in `build/Release/Percussive Maintenance.app`. Or open `Percussive
 | `Packages/Workshop` | Finding, measuring, tuning and mixing sounds. No interface |
 | `App/Sources` | The bench (Metal), catalogue, menus and audio engine |
 | `Tools/IconMaker` | Draws the icon, which is in `docs/icon.png` too |
+| `site` | The website: plain HTML, CSS and JavaScript, no build step. The bench there is the app's shader moved to WebGL, and its sounds are made in the browser |
 
 ## Strengths
 

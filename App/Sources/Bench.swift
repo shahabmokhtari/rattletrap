@@ -138,7 +138,7 @@ import Workshop
     @ObservationIgnored private let stateStore: URL?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
 
-    static let supportFolder = URL.applicationSupportDirectory.appending(path: "Percussive Maintenance")
+    static let supportFolder = URL.applicationSupportDirectory.appending(path: "Rattletrap")
 
     init(support: URL? = Bench.supportFolder, roots: @escaping @Sendable () -> [String] = { Prospector.roots() }) {
         library = Library(store: support?.appending(path: "parts.json"))

@@ -3,7 +3,7 @@
 cd "$(dirname "$0")"
 mkdir -p build
 (cd Packages/Workshop && swift test > ../../build/test-core.log 2>&1; echo $? > ../../build/test-core.exit) &
-xcodebuild test -project PercussiveMaintenance.xcodeproj -scheme PercussiveMaintenance \
+xcodebuild test -project Rattletrap.xcodeproj -scheme Rattletrap \
   -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath build/DerivedTests SWIFT_OPTIMIZATION_LEVEL=-O > build/test-app.log 2>&1
 APP=$?
 wait

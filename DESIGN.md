@@ -1,4 +1,4 @@
-# Design brief: Percussive Maintenance
+# Design brief: Rattletrap
 
 **Feeling.** Lifting the lid of a machine you thought you knew and finding it full of small, beautiful parts.
 Curiosity first, then the grin of hitting it and hearing it work.
