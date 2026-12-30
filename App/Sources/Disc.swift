@@ -52,6 +52,14 @@ struct Disc: View {
         .accessibilityHidden(true)
     }
 
+    /// How much of the frame stays empty below the disc.
+    static func room(below cam: Cam, in size: CGFloat) -> CGFloat {
+        let full = Double(CamBaker.core + CamBaker.reach), turn = 2 * Double.pi / Double(max(1, cam.radius.count - 1))
+        var low = 0.0
+        for (i, r) in cam.radius.enumerated() { low = max(low, -cos(Double(i) * turn) * Double(CamBaker.core + CamBaker.reach * r)) }
+        return size / 2 * (1 - low / full)
+    }
+
     /// Where the outline begins, measured from the top of the frame.
     static func start(of cam: Cam, in size: CGFloat) -> CGFloat {
         size / 2 * (1 - CGFloat(CamBaker.core + CamBaker.reach * (cam.radius.first ?? 0)) / CGFloat(CamBaker.core + CamBaker.reach))

@@ -65,6 +65,7 @@ import Workshop
     /// Whether the user chose what the nameplate shows, or the machine did by playing it.
     private(set) var isShownByHand = false
     @ObservationIgnored private var isTrying = false
+    @ObservationIgnored private var triedOut: [Part] = []
     /// Something was just recorded, and may not have been meant.
     private(set) var hasTake = false
     /// How much had been played when the last set of new sounds came in, while going back is still on the mind.
@@ -174,13 +175,12 @@ import Workshop
             let roots = roots
             library.onPass = { [weak self] in self?.tryOut($0) }
             await library.look(roots: await Task.detached { roots() }.value)
-            library.onPass = nil
+            library.onPass = nil; triedOut = []
             if library.parts.isEmpty { noSounds(); ready(); return }
             // An app dropped during the search is already on the bench, and stays. A bench from last time outlives a lost library.
             if !isReady {
                 if let last { await put(last, style: .firstDrop); await replaceMissing(from: last.kit) } else { await firstKit() }
             }
-            // The search may have given the sounds of a dropped folder back to the apps in it.
             await replaceMissing(from: kit)
             ready()
         }
@@ -189,7 +189,9 @@ import Workshop
 
     /// While the Mac is being searched, each sound that turns up is tried in a well it would suit.
     private func tryOut(_ part: Part) {
-        guard !isTrying, !Comfort.isCalm else { return }
+        // Many apps share a sound. Nobody has been told about copies yet, so each is shown once.
+        guard !isTrying, !Comfort.isCalm, !triedOut.contains(where: { $0.name == part.name || $0.features.isSameSound(as: part.features) }) else { return }
+        triedOut.append(part)
         let family = part.features.bestFamily
         let empty = (0..<keyCount).filter { !stage.parts[$0].hasCam }
         let key = empty.filter { family.keyRange.contains($0) }.randomElement() ?? empty.randomElement() ?? family.keyRange.randomElement()!

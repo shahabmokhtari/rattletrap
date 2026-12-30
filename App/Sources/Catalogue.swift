@@ -40,12 +40,12 @@ struct Catalogue: View {
             let began = AudioEngine.now
             defer { Harness.log("search \(q) took \(String(format: "%.1f", (AudioEngine.now - began) * 1000)) ms for \(lines.count)") }
             #endif
-            // Names first, then apps, then what the sound resembles.
-            var ranked: [[Part]] = [[], [], []]
+            // Whoever types all of an app's name wants that app. Then names, then apps, then what the sound resembles.
+            var ranked: [[Part]] = [[], [], [], []]
             for l in lines {
-                if words.allSatisfy({ l.name.contains($0) }) { ranked[0].append(l.part) } else if words.allSatisfy({ l.all.contains($0) }) { ranked[1].append(l.part) } else if let r = verdicts[l.part.path]?.resembles, !r.isEmpty {
+                if l.part.source.name.lowercased() == q { ranked[0].append(l.part) } else if words.allSatisfy({ l.name.contains($0) }) { ranked[1].append(l.part) } else if words.allSatisfy({ l.all.contains($0) }) { ranked[2].append(l.part) } else if let r = verdicts[l.part.path]?.resembles, !r.isEmpty {
                     let likeness = r.map(spoken)
-                    if words.allSatisfy({ w in l.all.contains(w) || likeness.contains { $0.contains(w) } }) { ranked[2].append(l.part) }
+                    if words.allSatisfy({ w in l.all.contains(w) || likeness.contains { $0.contains(w) } }) { ranked[3].append(l.part) }
                 }
             }
             let found = ranked.flatMap { $0 }

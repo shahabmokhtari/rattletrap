@@ -195,6 +195,7 @@ struct ServiceNotes: View {
                         Rectangle().fill(Color.ink).frame(width: 1, height: y + 3).offset(y: -5)
                     }
                 Text(example.name).font(.system(size: 11)).foregroundStyle(Color.inkSoft).lineLimit(2).multilineTextAlignment(.center)
+                    .padding(.top, -Disc.room(below: example.cam, in: 108))   // as close to a small disc as to a large one
             }
             .frame(width: 124)
             .accessibilityElement(children: .ignore).accessibilityLabel("The disc of \(example.name), a sound from this Mac")

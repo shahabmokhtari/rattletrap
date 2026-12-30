@@ -93,7 +93,9 @@ public struct Prospector: Sendable {
         var out: [String: Part] = [:]
         for p in gone {
             let inside = p.path.dropFirst(p.source.path.count)
-            guard let now = roots.lazy.map({ $0 + inside }).first(where: { ((try? fm.attributesOfItem(atPath: $0))?[.size] as? Int) == p.bytes }) else { continue }
+            // The app may have a new name, or be in a folder now that is one of the roots.
+            let nested = "/" + (p.source.path as NSString).lastPathComponent + inside
+            guard let now = (roots.map { $0 + inside } + roots.map { $0 + nested }).first(where: { ((try? fm.attributesOfItem(atPath: $0))?[.size] as? Int) == p.bytes }) else { continue }
             var q = p; q.path = now; q.source = source(of: now); out[p.path] = q
         }
         return out

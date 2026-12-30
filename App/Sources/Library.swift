@@ -147,7 +147,9 @@ import Workshop
                     group.addTask {
                         files[start..<min(files.count, start + slice)].compactMap { f in
                             if let p = known[f.path], p.bytes == f.bytes { return p }
-                            return Analyzer.analyze(path: f.path).map { let p = Part(path: f.path, bytes: f.bytes, source: known[f.path]?.source ?? source, features: $0); _ = p.title; return p }
+                            // An app inside gets its own shelf, as if it had been found by the search.
+                            let app = Prospector.source(of: f.path), home = known[f.path]?.source ?? (app.isApp ? app : source)
+                            return Analyzer.analyze(path: f.path).map { let p = Part(path: f.path, bytes: f.bytes, source: home, features: $0); _ = p.title; return p }
                         }
                     }
                 }
@@ -161,7 +163,8 @@ import Workshop
         let homes = Set(found.map(\.source)), all = parts.filter { known[$0.path] == nil } + found
         let home = homes.count == 1 ? homes.first : nil
         let own = home.flatMap { h in h == source || all.count { $0.source == h } == found.count ? h : nil } ?? source
-        let isNew = homes != [own] && !folders.contains(own)
+        // A folder is always remembered: the search may still give its apps shelves of their own, and there may be more of them tomorrow.
+        let isNew = (homes != [own] || own == source && !source.isApp) && !folders.contains(own)
         if isNew { folders.append(own) }
         if isNews || isNew { adopt(all); save() }
         return shelves.first { $0.source == own }

@@ -20,10 +20,10 @@ The harness is only compiled into the test configuration, never into Release.
 
 ## Status
 - Phases 1, 2 and 3 done: idea, uniqueness, design, the app itself with icon and tests.
-- Phase 4: rounds 1 to 18 done, round 19 running. See ISSUES.md for every finding.
-- Tests: 46 core and 122 app tests pass (`./test.sh`). Release builds without warnings, universal.
+- Phase 4: rounds 1 to 19 done, round 20 running. See ISSUES.md for every finding.
+- Tests: 46 core and 128 app tests pass (`./test.sh`). Release builds without warnings, universal.
 - Captures are blank while the display sleeps, so the capture script holds it awake while it runs.
 
 ## Next
-1. Round 19: a full round again, because round 18 found two small bugs. Repeat until a round is clean.
+1. Round 20: a full round again, because round 19 found small bugs around dropped folders. Repeat until a round is clean.
 2. Final screenshots into docs/screenshots, README check (NEEDS_TABLE), clean checkout build, final commit.

@@ -1,3 +1,4 @@
+import Foundation
 import Workshop
 
 /// Turns labels meant for machines into something a person would say.
@@ -62,7 +63,8 @@ enum Plain {
         case "Security", "Audio Passcode": "lock.fill"
         case "Workouts": "figure.run"
         case "Shortcuts", "WorkflowEditor": "square.stack.fill"
-        default: "gearshape.2.fill"
+        // A folder somebody dropped. Parts of the system have a kind, like .framework.
+        default: (source.path as NSString).pathExtension.isEmpty && source.name != "macOS" ? "folder.fill" : "gearshape.2.fill"
         }
     }
 }

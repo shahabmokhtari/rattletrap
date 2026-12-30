@@ -437,3 +437,18 @@ and the work order round trip pass; no crash.
 | 246 | While discs were exchanged some wells went dark for a moment. Two rounds had called it taste, but it was a fault: the shadow of a shrinking disc turned inside out | It cannot any more | Seen, frame by frame |
 | 247 | The header moved by a point or more when loading ended, and when Swap and Keep appeared | One baseline for all of it | Seen, at two sizes |
 | 248 | A dropped folder of apps stored their sounds a second time: found twice in a search, and gone from the folder after a relaunch | Each sound has one home, and a dropped folder is a second way to it, remembered between launches (instead of three patches) | Tests; seen |
+
+## Round 19
+
+First-time user: nothing blocking or annoying. Designer: nothing embarrassing, three real details. Hunter: nothing serious, three small bugs around folders. Measured: 115.5 frames a second under abuse, 468 MB; shortcuts and
+the work order round trip pass.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 249 | A search for "mail" listed sixteen Microsoft sounds before the first of Mail | Whoever types all of an app's name gets that app first | Seen |
+| 250 | A dropped folder had the gears of the system for an icon | A folder | Seen |
+| 251 | The first launch could show one sound of two apps as two discs, without a punch mark | Each sound is shown once while the Mac is searched | Seen |
+| 252 | The name below the disc in Help hung far under a small one | It keeps its distance | Seen |
+| 253 | `test.sh` could swallow the result of the app tests, and a run that found no tests counted as passed | The line is always shown, and none is a failure | Run |
+| 254 | An app tidied into a folder of Applications between launches lost its kept sounds (a gap in 208), and so did apps in a maker's folder that was renamed | It is looked for there too | Tests |
+| 255 | A folder dropped during the first search kept only its loose sounds; unknown apps in a dropped folder got no shelf of their own | A dropped folder is always remembered, and an app inside it counts as an app | Tests |

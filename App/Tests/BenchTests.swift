@@ -1804,6 +1804,13 @@ extension Hands { @MainActor @Suite(.serialized) struct Updates {   // apps and 
         #expect(b.scope?.name == "Apps")
     }
 
+    /// "mail" means Mail, however many mail sounds other apps have.
+    @Test func anAppsWholeNameFindsThatAppFirst() async throws {
+        let mac = try PretendMac(); try write(0.3, 440, mac.apps.appending(path: "Alpha.app/Contents/Resources/beta arrived.wav"))
+        let b = mac.bench(); await b.open(); let h = Catalogue.Finder().hits("Beta", in: b.library)
+        #expect(h.first?.source.name == "Beta"); #expect(h.last?.name == "beta arrived"); #expect(h.count == b.library.shelves.first { $0.source.name == "Beta" }!.parts.count + 1)
+    }
+
     @Test func searchAfterAFolder() async throws {
         let mac = try PretendMac(); let a = mac.bench(); await a.open(); #expect(await settled(a))
         func doubles() -> (Int, Int) { let h = Catalogue.Finder().hits("alpha", in: a.library); return (h.count, Set(h.map(\.path)).count) }
@@ -1818,5 +1825,56 @@ extension Hands { @MainActor @Suite(.serialized) struct Updates {   // apps and 
         a.take([mac.apps], at: nil); #expect(await until(60) { a.scope?.name == "Apps" }); #expect(await settled(a))
         a.performUndo(); #expect(a.state == was); #expect(await settled(a)); await again(a)
         #expect(a.scope?.name == "Alpha"); #expect(a.kit.parts.allSatisfy { $0!.path.contains("Alpha.app") }); #expect(a.notice?.isProblem != true)
+    }
+
+    // Folders, one home for each sound.
+    private func n(_ b: Bench, _ s: String) -> Int { b.library.shelves.first { $0.source.name == s }?.parts.count ?? 0 }
+    private func drop(_ b: Bench, _ u: URL, _ name: String) async -> Bool { b.take([u], at: nil); let ok = await until(60) { b.scope?.name == name && b.pending == nil && b.isStripping == nil }; let s = await settled(b); return ok && s }
+    private func quit(_ b: Bench) async throws { _ = await until(120) { !b.library.isListening }; b.rememberNow(); try await Task.sleep(for: .seconds(2)) }
+    private func maker(_ f: URL, loose: Int) throws {
+        for i in 0..<loose { try write(0.3, 300 + Double(i) * 200, f.appending(path: "loose\(i).wav")) }
+        for (a, base) in [("Zorblat", 200.0), ("Drum", 233.0)] { for i in 0..<20 { try write(0.3, base + Double(i) * 53, f.appending(path: "\(a).app/Contents/Resources/ping\(a)\(i).wav")) } }
+    }
+
+    /// control: the apps are known already.
+    @Test(arguments: ["control", "outside", "installed since"]) func searchByApp(how: String) async throws {
+        let mac = try PretendMac(), away = try PretendMac(apps: []), f = (how == "outside" ? away : mac).apps.appending(path: "Maker")
+        if how == "control" { try maker(f, loose: 1) }
+        let b = mac.bench(); await b.open(); #expect(await settled(b)); if how != "control" { try maker(f, loose: 1) }
+        #expect(await drop(b, f, "Maker")); #expect(n(b, "Maker") == 41)
+        #expect(Catalogue.Finder().hits("zorblat.app", in: b.library).isEmpty)
+        let plain = b.library.parts.filter { $0.path.contains("Zorblat.app") }; #expect(plain.count == 20)
+        #expect(plain.allSatisfy { $0.source.name == "Zorblat" }, "\(how): its sounds say From \(plain[0].source.name)"); #expect(n(b, "Zorblat") == 20, "\(how): no shelf")
+        try await quit(b); let c = mac.bench(); await c.open(); #expect(await settled(c)); #expect(n(c, "Zorblat") == 20, "\(how): nor the next day")
+    }
+
+    @Test(arguments: [0, 2]) func firstSearch(loose: Int) async throws {
+        let mac = try PretendMac(sounds: 900), f = mac.apps.appending(path: "Maker"); try maker(f, loose: loose); let b = mac.bench(), t = Task { await b.open() }
+        #expect(await until(30) { b.library.phase == .looking }); b.take([f], at: nil)
+        #expect(await until(60) { b.scope != nil }); #expect(b.library.phase == .looking, "control"); await t.value; try await Task.sleep(for: .seconds(1)); #expect(await settled(b))
+        #expect(b.scope?.name == "Maker"); #expect(n(b, "Maker") == 40 + loose)
+    }
+
+    /// Between two launches Alpha is put into a folder in Applications. control: it is only renamed.
+    @Test(arguments: ["control", "tidied"]) func appPutIntoAFolder(how: String) async throws {
+        let mac = try PretendMac(), a = mac.bench(), fm = FileManager.default; await a.open(); #expect(await settled(a))
+        let p = a.library.parts.first { $0.path.contains("Alpha.app") }!; a.mount(p, on: 5); #expect(await settled(a)); try await quit(a)
+        let to = mac.apps.appending(path: how == "control" ? "Alpha Two.app" : "Music/Alpha.app"); try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true); try fm.moveItem(at: mac.apps.appending(path: "Alpha.app"), to: to)
+        let b = mac.bench(); await b.open(); #expect(await settled(b))
+        #expect(b.kit.kept == [5] && b.kit.parts[5]?.name == p.name, "\(how): kept \(b.kit.kept.sorted()), \(b.notice?.text ?? "-")"); #expect(b.library.newcomers.isEmpty, "\(how): \(b.library.newcomers.count) offered as new")
+    }
+
+    @Test func folderRenamed() async throws {
+        let mac = try PretendMac(), f = mac.apps.appending(path: "Maker"); try maker(f, loose: 2); let a = mac.bench(); await a.open(); #expect(await settled(a)); #expect(await drop(a, f, "Maker"))
+        let k = (0..<keyCount).first { a.kit.parts[$0]!.path.contains("Zorblat.app") }!; a.toggleKept(k); try await quit(a)
+        try FileManager.default.moveItem(at: f, to: mac.apps.appending(path: "Maker Two")); let b = mac.bench(); await b.open(); #expect(await settled(b))
+        #expect(b.kit.kept == [k], "kept \(b.kit.kept) scope \(b.scope?.name ?? "-") \(b.notice?.text ?? "-")"); #expect(b.library.newcomers.isEmpty, "\(b.library.newcomers.count) offered as new")
+    }
+
+    @Test func orderWithoutTheFolder() async throws {
+        let mac = try PretendMac(), f = mac.apps.appending(path: "Maker"); try maker(f, loose: 2); let a = mac.bench(); await a.open(); #expect(await settled(a)); #expect(await drop(a, f, "Maker"))
+        let o = mac.root.appending(path: "o.workorder"); try a.workOrder().encoded().write(to: o); try FileManager.default.removeItem(at: f)
+        let other = try PretendMac(apps: ["Other"], sounds: 50), c = other.bench(); await c.open(); c.openWorkOrder(o); #expect(await until(30) { c.notice?.title == "o" }); #expect(await settled(c)); #expect(c.scope == nil); #expect(c.notice?.line.contains("replaced") == true)
+        let was = c.kit.parts; c.newParts(); #expect(await until(30) { c.kit.parts != was }); #expect(await settled(c)); #expect(c.kit.parts.allSatisfy { $0!.path.contains("Other.app") })
     }
 } }
