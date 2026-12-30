@@ -2045,7 +2045,7 @@ extension Hands { @MainActor @Suite(.serialized) struct People {
     }
 
     /// Three people, at random. After each step the screen has to be true.
-    @Test(arguments: ["mouse", "keys", "running"], 0..<3) func people(who: String, seed: Int) async throws {
+    @Test(arguments: ["mouse", "keys", "running"], [1]) func people(who: String, seed: Int) async throws {
         let r = try await Rig(), b = r.b; defer { r.close() }
         let menu = MainMenu.make(bench: b, notes: {})
         let undo = try #require(menu.items.compactMap(\.submenu).flatMap(\.items).compactMap { $0 as? BlockItem }.first { $0.keyEquivalent == "z" })

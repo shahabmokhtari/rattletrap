@@ -60,3 +60,5 @@ Newest last.
     rest, so that new sounds are both quick and new.
 32. **When polishing stops.** The brief asks for at least five rounds, and for going on until one is clean.
     A finding that needs two requests within a fraction of a second was still fixed when the fix was small.
+    Round 23 was clean and is the last. The rounds before it each found one smaller bug, the last four of one family (two parts
+    of the screen naming different keys), until the rule moved from the view into the model.

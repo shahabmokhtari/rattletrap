@@ -487,3 +487,10 @@ order round trip pass.
 | 263 | After Stop, with the pointer at rest on a hole, the headline still spoke of another key than the line at the pointer: 260 by yet another way | The rule now lives in the model instead of the view: while the machine stands still the headline follows the pointer, whatever has changed | Random walks of three people: mouse, keyboard, and playing along |
 | 264 | After painting pegs with a drag, the line at the pointer described the hole where the drag began | It is asked again when the button comes up | Same walks |
 | 265 | Typing a key over the same peg moved on without a sound | It is heard like any other | Test |
+
+## Round 23, clean
+
+Captures studied in both looks: nothing to fix. The hunter compared the screen with the truth over random walks through the catalogue, dropped apps and folders, grooves, mutes and fourteen
+relaunches: no bug of any size. All 46 core and 138 app tests pass. Measured: 116.9 frames a second and 466 MB under abuse; shortcuts and the work order round trip pass; no crash.
+
+One thing was seen once and never again: with the Mac at several hundred times its normal load, Command-F did not put the caret into the search field. 45 more tries did not bring it back.
