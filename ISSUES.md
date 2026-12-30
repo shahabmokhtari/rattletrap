@@ -384,3 +384,14 @@ second answers within half a second. A Release build from a fresh clone has no w
 | 227 | An app with ninety voices and fourteen sounds got one sound on 27 keys | What is left is dealt out again | Test |
 | 228 | Command-Z right after a swap or New Sounds took back the change before it | It takes back what was asked for last, even if that is still on its way | Test |
 | 229 | In the first half minute New Sounds took about a second, because its sounds were listened to first (since 218) | Sounds are listened to in random order, and once 300 are known the app chooses from those: 50 milliseconds from about four seconds after launch | Measured |
+
+## Round 15
+
+First-time user: nothing blocking. Designer: nothing embarrassing. Measured: 118.0 frames a second under abuse, 482 MB; memory over 480 New Sounds
+levels off at 502, 498, 502 MB and is 227 MB at rest.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 230 | The two second lines of the header stood five points apart | One baseline | Seen, at two sizes |
+| 231 | A sound waiting for its key did not say how to get rid of it | "Escape puts it back" | Seen, tried |
+| 232 | Results said "From iMovie" and then "iMovie, like water", and lengths were written in two ways | "iMovie" in both; from ten seconds on minutes and seconds | Seen |

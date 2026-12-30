@@ -163,7 +163,7 @@ struct Nameplate: View {
         if let name = bench.isStripping { return Words(title: name, line: "Opening it up to look for sounds.") }
         if lib.phase == .looking { return Words(title: "Looking for sounds", line: lib.passing.map { "“\($0.title)” was inside \($0.source.name). Nothing leaves this Mac." } ?? "Every app on this Mac may have some. Nothing leaves it.", icon: lib.passing?.source) }
         if let n = bench.notice { return Words(title: n.title, line: n.line, isProblem: n.isProblem) }
-        if let held = bench.held { return Words(title: held.title, line: "Press the key it should live on, where it is trimmed to suit the row. Command-F searches again.", short: "Press the key it should live on.", icon: held.source) }
+        if let held = bench.held { return Words(title: held.title, line: "Press the key it should live on, where it is trimmed to suit the row. Escape puts it back.", short: "Press the key it should live on. Escape puts it back.", icon: held.source) }
         if let p = bench.plate {
             // The icon has said "from" already.
             let short = describe(p).dropFirst(5).replacingOccurrences(of: ", tuned to ", with: ", ").replacing(/, \d+ semitones up/, with: "")
@@ -248,7 +248,8 @@ private struct Whereabouts: View {
     var letters: [String]
     @Environment(\.enlarge) private var z
     var body: some View {
-        VStack(alignment: .trailing, spacing: 0) {
+        // The second line shares its baseline with the one on the left.
+        VStack(alignment: .trailing, spacing: 5 * z) {
             if bench.library.phase == .looking {
                 Text("\(bench.library.count.formatted()) sounds").font(.stamped(20 * z)).monospacedDigit().foregroundStyle(Color.ink).padding(.top, 9)
             } else if bench.isReady {

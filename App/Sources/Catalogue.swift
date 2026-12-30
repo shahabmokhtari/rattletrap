@@ -157,7 +157,7 @@ struct Catalogue: View {
     }
 
     static func length(_ s: Double) -> String {
-        s < 0.995 ? "\(max(1, Int(s * 1000))) ms" : s < 59.95 ? String(format: "%.1f s", s) : String(format: "%d:%02d", Int(s.rounded()) / 60, Int(s.rounded()) % 60)
+        s < 0.995 ? "\(max(1, Int(s * 1000))) ms" : s < 9.95 ? String(format: "%.1f s", s) : String(format: "%d:%02d", Int(s.rounded()) / 60, Int(s.rounded()) % 60)
     }
 
     private var nothing: some View {
@@ -186,7 +186,7 @@ struct Catalogue: View {
             SoundDisc(part: p, size: 26, turns: isPicked ? 1 + again : 0, isInverted: isPicked)
             VStack(alignment: .leading, spacing: 1) {
                 Text(p.title).foregroundStyle(isPicked ? Color.bed : .ink).lineLimit(1).truncationMode(.middle)
-                if showsSource { Text(reason(p) ?? "From \(p.source.name)").font(.system(size: 11)).foregroundStyle(soft).lineLimit(1) }
+                if showsSource { Text(reason(p) ?? p.source.name).font(.system(size: 11)).foregroundStyle(soft).lineLimit(1) }
             }
             Spacer(minLength: 6)
             Text(Self.length(p.seconds))
