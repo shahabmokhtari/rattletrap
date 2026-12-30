@@ -1240,7 +1240,6 @@ extension Hands { @MainActor @Suite(.serialized) struct SecondWeek {   // apps c
         #expect(!b.kit.parts.contains { $0?.source.name == "Alpha" }); #expect(b.kit.parts[20] == q && b.kit.kept == [20])
         #expect(!b.library.shelves.contains { $0.source.name == "Alpha" });  #expect(b.notice?.isProblem == true); #expect(!b.undo.canUndo)
         #expect(await until(60) { b.newcomers.count == 30 }, "the first are offered at once, the rest once they have been listened to"); let was = b.state; #expect(b.offer.count == 12); b.tryNewcomers(); #expect(b.newcomers.count == 18, "what found no place is still offered"); #expect(await settled(b))
-        let put = b.kit.parts.filter { $0?.source.name == "Delta" }.count;
         b.performUndo(); #expect(b.state == was); #expect(b.kit.parts[20] == q)
         b.rememberNow(); try await Task.sleep(for: .seconds(2)); let c = mac.bench(); await c.open(); #expect(await settled(c)); #expect(c.state == b.state); #expect(c.notice == nil)
     }
@@ -1470,5 +1469,126 @@ extension Hands { @MainActor @Suite(.serialized) struct Promises {   // what the
         for k in 10..<30 { b.swap(k); b.performUndo(); #expect(b.state == was, "swap \(k)") }
         try await Task.sleep(for: .seconds(2)); #expect(await settled(b)); #expect(b.state == was)
         b.performUndo(); #expect(b.kit.kept.isEmpty, "and after that, the change before it")
+    }
+} }
+
+extension Hands { @MainActor @Suite(.serialized) struct Updates {   // apps and folders change, and minds do
+    private func settled(_ b: Bench, _ s: Double = 90) async -> Bool {
+        await until(s) { (0..<keyCount).allSatisfy { b.kit.parts[$0] != nil && b.sound($0) != nil && b.stage.parts[$0].landsAt.isFinite && b.stage.parts[$0].looseAt == nil } }
+    }
+    private func tone(_ s: Double, _ hz: Double) -> [Float] { (0..<Int(s * 48000)).map { Float(sin(2 * .pi * hz * Double($0) / 48000)) * 0.5 * Float(exp(-Double($0) / 48000 * 3)) } }
+    private func write(_ s: Double, _ hz: Double, _ u: URL) throws { try? FileManager.default.removeItem(at: u); let x = tone(s, hz); try Exporter.write(left: x, right: x, to: u) }
+    private func run(_ tool: String, _ a: [String]) throws { let p = Process(); p.executableURL = URL(fileURLWithPath: tool); p.arguments = a; try p.run(); p.waitUntilExit(); try #require(p.terminationStatus == 0) }
+    private func all(_ m: NSMenu) -> [BlockItem] { m.items.flatMap { i -> [BlockItem] in if let s = i.submenu { s.delegate?.menuNeedsUpdate?(s); return all(s) }; return (i as? BlockItem).map { [$0] } ?? [] } }
+
+    /// An app is updated in place: same path, a kept tone recorded anew at another pitch and length, one now a voice, some gone, some added.
+    @Test(arguments: ["tone", "control"]) func anAppUpdatedInPlace(how: String) async throws {
+        let mac = try PretendMac(), dir = mac.apps.appending(path: "Alpha.app/Contents/Resources")
+        try write(0.5, 300, dir.appending(path: "chime.wav")); try write(0.4, 500, dir.appending(path: "greet.wav"))
+        let a = mac.bench(); await a.open(); #expect(await settled(a)); #expect(await until(90) { !a.library.isListening })
+        let chime = a.library.parts.first { $0.name == "chime" }!
+        a.mount(chime, on: 4); #expect(await settled(a))
+        let f = mac.root.appending(path: "old.workorder"); try a.workOrder().encoded().write(to: f)
+        a.rememberNow(); try await Task.sleep(for: .seconds(2))
+        if how == "tone" {
+            try write(0.9, 415, dir.appending(path: "chime.wav"))
+            try? FileManager.default.removeItem(at: dir.appending(path: "greet.wav"))
+            try run("/usr/bin/say", ["-o", dir.appending(path: "greet.aiff").path, "Please hold the line, somebody will be with you"])
+            try run("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEI16@48000", dir.appending(path: "greet.aiff").path, dir.appending(path: "greet.wav").path]); try FileManager.default.removeItem(at: dir.appending(path: "greet.aiff"))
+            for i in 0..<8 { try? FileManager.default.removeItem(at: dir.appending(path: "alpha\(i).wav")) }
+            for i in 0..<5 { try write(0.3, 700 + Double(i) * 90, dir.appending(path: "fresh\(i).wav")) }
+        }
+        for round in 1...2 {
+            let b = mac.bench(); await b.open(); #expect(await settled(b)); #expect(await until(90) { !b.library.isListening })
+            let now = b.library.parts.first { $0.name == "chime" }!, right = Machinist.machine(now, forKey: 4, copy: b.kit.copy(4))!
+            #expect(abs(b.sound(4)!.ratio - right.ratio) < 0.001, "\(round): plays at \(b.sound(4)!.ratio), right \(right.ratio)")
+            let g = b.library.parts.first { $0.name == "greet" }!, fresh = Hearing.listen(to: g)
+            #expect(b.library.talks(g) == ((fresh?.speech ?? 0) >= 0.6), "\(round): verdict belongs to the old recording")
+            #expect(!b.newcomers.contains { $0.name == "greet" && how == "tone" }, "a voice is offered")
+            #expect(b.kit.parts.allSatisfy { FileManager.default.fileExists(atPath: $0!.path) })
+            if round == 2 { b.openWorkOrder(f); #expect(await until(30) { b.notice != nil }); #expect(await settled(b)) }
+            b.rememberNow(); try await Task.sleep(for: .seconds(2))
+        }
+    }
+
+    /// A folder of one's own (or an app outside /Applications) gets more sounds and is dropped again, and after a relaunch too.
+    @Test func aFolderDroppedAgain() async throws {
+        let mac = try PretendMac(), d = mac.root.appending(path: "My Sounds"); try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        for i in 0..<5 { try write(0.3, 300 + Double(i) * 97, d.appending(path: "mine\(i).wav")) }
+        let b = mac.bench(); await b.open(); b.take([d], at: nil); #expect(await until(60) { b.scope?.name == "My Sounds" }); #expect(await settled(b))
+        for i in 5..<9 { try write(0.3, 300 + Double(i) * 97, d.appending(path: "mine\(i).wav")) }
+        b.take([d], at: nil); try await Task.sleep(for: .seconds(4)); #expect(await settled(b))
+        func n(_ b: Bench) -> Int { b.library.shelves.first { $0.source.name == "My Sounds" }?.parts.count ?? 0 }
+        #expect(n(b) == 9, "same session")
+        b.rememberNow(); try await Task.sleep(for: .seconds(2)); let c = mac.bench(); await c.open(); c.take([d], at: nil); try await Task.sleep(for: .seconds(4))
+        #expect(n(c) == 9, "after a relaunch")
+    }
+
+    /// Return right after a launch, then Command-Z through the menu, with nothing else to undo.
+    @Test func menuUndoOfTheFirstRequest() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open(); #expect(await settled(b))
+        let m = MainMenu.make(bench: b, notes: {}), u = try #require(all(m).first { $0.keyEquivalent == "z" }), was = b.state
+        #expect(!b.undo.canUndo, "control"); b.newParts(); #expect(b.state == was, "control: on its way")
+        let on = u.validateMenuItem(u)
+        if on { _ = u.target?.perform(u.action, with: u) }
+        try await Task.sleep(for: .seconds(3)); #expect(await settled(b)); #expect(b.state == was, "New Sounds came anyway"); #expect(on)
+    }
+
+    /// Use Only is still on its way when Command-Z comes.
+    @Test func undoWhileUseOnlyIsOnItsWay() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open(); #expect(await settled(b))
+        b.setTempo(133); let was = b.state
+        b.use(only: b.library.shelves[1].source); #expect(b.state == was, "control"); b.performUndo()
+        try await Task.sleep(for: .seconds(3)); #expect(await settled(b))
+        #expect(b.groove.tempo == 133, "took back the change before"); #expect(b.scope == nil)
+    }
+
+    /// Return, Command-Z, Return while the first is still being made: one set, one step.
+    @Test func returnUndoReturn() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open(); #expect(await settled(b))
+        b.setTempo(133); let was = b.state
+        b.newParts(); b.performUndo(); b.performRedo(); b.newParts(); #expect(b.state == was, "control")
+        #expect(await until(30) { b.state != was }); try await Task.sleep(for: .seconds(4)); #expect(await settled(b))
+        b.performUndo(); #expect(b.state == was, "one Command-Z is not enough")
+        // Swaps on their way. Those that were known already have landed, and only their own step goes.
+        let w = b.state
+        for k in 0..<30 { b.swap(k); if b.state != w { b.performUndo(); #expect(b.state == w) } else if b.pending != nil { b.swap(k + 1); let both = b.state == w; b.performUndo(); #expect(b.state == w, "both \(both)"); break } }
+        try await Task.sleep(for: .seconds(3)); #expect(b.state == w, "a swap that was taken back came anyway")
+    }
+
+    /// Everything has been heard; an app from elsewhere is dropped and Command-Z pressed before it is in.
+    @Test func dropThenUndo() async throws {
+        let mac = try PretendMac(), away = try PretendMac(apps: ["Mine"], sounds: 60), b = mac.bench(); await b.open(); #expect(await settled(b)); #expect(await until(90) { !b.library.isListening })
+        b.setTempo(133); let was = b.state
+        b.take([away.apps.appending(path: "Mine.app")], at: nil); try await Task.sleep(for: .milliseconds(150)); let pending = b.state == was
+        b.performUndo(); try await Task.sleep(for: .seconds(3)); #expect(await settled(b))
+        #expect(b.state == was || !pending)
+        b.take([away.apps.appending(path: "Mine.app")], at: nil); #expect(await until(60) { b.scope != nil })
+    }
+
+    @Test func returnUndoReturnWithPauses() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open(); #expect(await settled(b))
+        b.setTempo(133); let was = b.state
+        b.newParts(); try await Task.sleep(for: .milliseconds(15)); let p1 = b.state == was
+        if p1 { b.performUndo(); b.newParts() }
+        var kits: [[String]] = []; let end = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < end { let k = b.kit.parts.map { $0!.path }; if kits.last != k { kits.append(k) }; try await Task.sleep(for: .milliseconds(2)) }
+        #expect(await settled(b)); var steps = 0; while b.state != was, steps < 5 { b.performUndo(); steps += 1 }
+        #expect(steps == 1)
+    }
+
+    /// A sound of an updated app became a voice under the same name. Does it reach the bench?
+    @Test func changedIntoAVoice() async throws {
+        let mac = try PretendMac(apps: ["Alpha"], sounds: 20), dir = mac.apps.appending(path: "Alpha.app/Contents/Resources")
+        let a = mac.bench(); await a.open(); #expect(await until(90) { !a.library.isListening }); a.rememberNow(); try await Task.sleep(for: .seconds(2))
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/say"); p.arguments = ["-o", mac.root.appending(path: "v.aiff").path, "Please hold the line, somebody will be with you"]; try p.run(); p.waitUntilExit()
+        for i in 0..<6 {
+            let q = Process(); q.executableURL = URL(fileURLWithPath: "/usr/bin/afconvert"); q.arguments = ["-f", "WAVE", "-d", "LEI16@48000", mac.root.appending(path: "v.aiff").path, dir.appending(path: "alpha\(i).wav").path]
+            try FileManager.default.removeItem(at: dir.appending(path: "alpha\(i).wav")); try q.run(); q.waitUntilExit()
+        }
+        let b = mac.bench(); await b.open(); #expect(await settled(b)); #expect(await until(90) { !b.library.isListening })
+        let k = b.kit; b.newParts(); #expect(await until(30) { b.kit.parts != k.parts }); #expect(await settled(b))
+        let voices = (0..<keyCount).filter { (Hearing.listen(to: b.kit.parts[$0]!)?.speech ?? 0) >= 0.6 }
+        #expect(voices.isEmpty)
     }
 } }

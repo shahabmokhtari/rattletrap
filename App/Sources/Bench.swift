@@ -153,7 +153,7 @@ import Workshop
     /// `ready` is called as soon as there is something to play, which can be long before the whole Mac has been searched again.
     func open(ready: () -> Void = {}) async {
         defer { isOpening = false; let w = waiting; waiting = []; w.forEach { $0() } }
-        let remembered = await library.restore(), last = await followed(loadState().flatMap { $0.kit.isEmpty ? nil : $0 })
+        let remembered = await library.restore(), last = await renewed(await followed(loadState().flatMap { $0.kit.isEmpty ? nil : $0 }))
         if remembered {
             if let old = last {
                 await put(old, style: .settle)
@@ -238,6 +238,19 @@ import Workshop
             guard let p, let now = moved[p.path] else { continue }
             library.follow(p.source, to: now.source)
             next.kit.follow(now, on: k)
+        }
+        return next
+    }
+
+    /// An app that was updated may have other recordings under the names it had. They are measured again before they are cut.
+    private func renewed(_ old: State?) async -> State? {
+        guard var next = old else { return nil }
+        for (k, p) in next.kit.parts.enumerated() {
+            guard let p, let bytes = try? FileManager.default.attributesOfItem(atPath: p.path)[.size] as? Int, bytes != p.bytes,
+                  var now = await library.read(URL(fileURLWithPath: p.path)) else { continue }
+            now.path = p.path; now.source = p.source
+            library.forgetVerdict(p.path)
+            next.kit.parts[k] = now
         }
         return next
     }
@@ -340,7 +353,7 @@ import Workshop
     func newParts() {
         guard isReady else { return }
         pointed = nil   // the last thing done has the word, not a pointer at rest
-        partsRequest = settled; askedAt = .now
+        partsRequest = settled; request = (.now, "New Sounds")
         // Somebody hammering Return gets one more set when this one is in, not a queue of them.
         guard !isBuilding else { wantsMore = true; return }
         isBuilding = true
@@ -350,12 +363,13 @@ import Workshop
         stage.loosen((0..<keyCount).filter { !kit.kept.contains($0) })
         Task {
             repeat {
-                wantsMore = false
+                wantsMore = false; isDiscarded = false
                 let scope = scope
                 let current = self.kit
                 var kit = await buildKit(scope: scope, seed: .random(in: 0 ... .max), keeping: current)
                 // With a handful of sounds the same arrangement can come up twice.
                 for _ in 0..<6 where kit.parts == current.parts { kit = await buildKit(scope: scope, seed: .random(in: 0 ... .max), keeping: current) }
+                if isDiscarded { continue }   // on to the next one, if there is one
                 // An undo, a work order or another app asked for in the meantime wins.
                 guard partsRequest == settled else { break }
                 // So does whatever was kept.
@@ -373,7 +387,7 @@ import Workshop
                 Harness.log("new sounds after \(Int((AudioEngine.now - asked) * 1000)) ms")
                 #endif
             } while wantsMore
-            isBuilding = false; askedAt = nil
+            isBuilding = false; isDiscarded = false; request = nil
             stage.tighten()
         }
     }
@@ -406,21 +420,26 @@ import Workshop
         guard let p = another(for: key) else { sayThatIsAll(); return }
         if library.verdicts[p.path] != nil { mount(p, on: key, named: "Swap Sound", keep: false); return }
         // In the first minutes it may be a voice, so it is listened to first. That takes a moment, and the disc rises at once.
-        swapping.insert(key); askedAt = .now
+        swapping.insert(key); request = (.now, "Swap Sound")
         stage.loosen([key])
         let was = kit.parts[key], asked = settled, scope = scope
         Task {
             var p: Part? = p
             while let q = p, await library.mustChooseAgain([q], scope: scope) { p = another(for: key) }
-            swapping.remove(key); askedAt = nil
+            swapping.remove(key); request = nil
             guard let p, kit.parts[key] == was, settled == asked, self.scope == scope else { stage.tighten([key]); return }
             mount(p, on: key, named: "Swap Sound", keep: false)
         }
     }
     private func another(for key: Int) -> Part? { KitBuilder.swap(key, in: kit, pool: library.handy(scope), seed: .random(in: 0 ... .max)) }
     @ObservationIgnored private var swapping: Set<Int> = []
-    /// When New Sounds or a swap was asked for that has not come yet.
-    @ObservationIgnored private var askedAt: ContinuousClock.Instant?
+    /// Something that was asked for and has not come yet, and the time that was.
+    @ObservationIgnored private var request: (at: ContinuousClock.Instant, name: String)?
+    /// The set that is being made was taken back.
+    @ObservationIgnored private var isDiscarded = false
+    /// What Command-Z would stop from coming.
+    var pending: String? { request.flatMap { $0.at > changedAt ? $0.name : nil } }
+    var lastChange: ContinuousClock.Instant { max(changedAt, request?.at ?? changedAt) }
     /// Newcomers that are on the bench already, so that the next ones do not push them off again.
     @ObservationIgnored private var tried: Set<String> = []
 
@@ -499,17 +518,19 @@ import Workshop
         settled = mine
         guard source != scope else { return }
         held = nil
+        let name = source.map { "Use Only \($0.name)" } ?? "Use Everything"
+        request = (.now, name)
         stage.loosen((0..<keyCount).filter { !kit.kept.contains($0) })
         Task {
             var kit: Kit, base: Kit
             repeat {
                 base = self.kit
                 kit = await buildKit(scope: source, seed: .random(in: 0 ... .max), keeping: base)
-                guard mine == settled, !kit.isEmpty else { stage.tighten(); return }
+                guard mine == settled, !kit.isEmpty else { if mine == settled { request = nil }; stage.tighten(); return }
             } while self.kit.keptParts != base.keptParts   // something was kept or released in the meantime
             var next = state; next.kit = kit; next.scope = source
             practice = max(practice, 71)   // no need to be told about dropping apps
-            change(to: next, named: source.map { "Use Only \($0.name)" } ?? "Use Everything", style: .firstDrop) { self.stage.tighten() }
+            change(to: next, named: name, style: .firstDrop) { self.stage.tighten() }
         }
     }
 
@@ -591,6 +612,7 @@ import Workshop
         let name = url.deletingPathExtension().lastPathComponent
         isStripping = name
         let mine = ticket()
+        if isReady { request = (.now, "Use Only \(name)") }
         Task {
             let shelf = await library.strip(url)
             if isStripping == name { isStripping = nil }
@@ -600,7 +622,7 @@ import Workshop
                 if shelf != nil { say(.plain(name, "Its sounds are in the catalogue."), for: 5) }
                 return
             }
-            guard let shelf else { say(.plain(name, "Nothing inside makes a sound."), for: 6); return }
+            guard let shelf else { request = nil; say(.plain(name, "Nothing inside makes a sound."), for: 6); return }
             if scope == shelf.source { settled = mine; newParts() } else { use(only: shelf.source, ticket: mine) }
         }
     }
@@ -704,7 +726,7 @@ import Workshop
     }
     func performUndo() {
         // What was asked for last may still be on its way. Then that is what is taken back, not the change before it.
-        if let t = askedAt, t > changedAt { askedAt = nil; settled = ticket(); return }
+        if pending != nil { request = nil; isDiscarded = isBuilding; wantsMore = false; settled = ticket(); return }
         guard undo.canUndo, undo.groupingLevel == 0 else { return }
         settled = ticket(); tempoBurst = 0; undo.undo(); undoVersion += 1
     }

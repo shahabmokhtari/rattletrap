@@ -395,3 +395,6 @@ levels off at 502, 498, 502 MB and is 227 MB at rest.
 | 230 | The two second lines of the header stood five points apart | One baseline | Seen, at two sizes |
 | 231 | A sound waiting for its key did not say how to get rid of it | "Escape puts it back" | Seen, tried |
 | 232 | Results said "From iMovie" and then "iMovie, like water", and lengths were written in two ways | "iMovie" in both; from ten seconds on minutes and seconds | Seen |
+| 233 | An updated app was only half noticed: a sound recorded anew under its old name played out of tune and cut short from the bench, and one that had become a voice still counted as none (serious) | What is on the bench is measured again when its file changed, and what was heard before is forgotten | Tests |
+| 234 | A folder dropped again did not show what had been added to it | It is looked through again | Test |
+| 235 | Undo was grey in the menu while the very first request was still on its way; Use Only and a dropped app were not covered by 228; Return, Command-Z, Return could bring two sets | The menu names what is on its way, all four requests are covered, and what was taken back is thrown away | Tests |

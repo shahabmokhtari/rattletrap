@@ -110,6 +110,8 @@ import Workshop
             // In the order of the shelves, so that of several copies the same one is offered as is listened to.
             newcomers = Self.unique(found.filter { !before.has($0) }.sorted { $0.path < $1.path })
         }
+        // An update may put another recording under the same name. What was heard before says nothing about it.
+        for p in found { if let old = known[p.path], old.bytes != p.bytes { verdicts[p.path] = nil } }
         // Apps that were dropped in from somewhere else are still welcome, as long as they exist.
         let seen = Set(found.map(\.path)), rest = parts.filter { !seen.contains($0.path) }
         found += await Task.detached { rest.filter { FileManager.default.fileExists(atPath: $0.path) } }.value
@@ -122,16 +124,21 @@ import Workshop
     /// Adds the contents of one dropped app or folder. Returns its shelf, or nil if nothing in it makes a sound.
     func strip(_ url: URL) async -> Shelf? {
         let path = url.resolvingSymlinksInPath().path
-        if let s = shelves.first(where: { $0.source.path == path }) { return s }
-        let source = Source(name: url.deletingPathExtension().lastPathComponent, path: path, isApp: url.pathExtension == "app")
+        // Whoever drops something again may have put more into it.
+        let shelf = shelves.first { $0.source.path == path }, before = parts.filter { $0.source.path == path }
+        let known = Dictionary(before.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        // Folders inside it may be shelves of their own.
+        let others = shelf == nil ? [] : Set(parts.filter { $0.source.path != path }.map(\.path))
+        let source = shelf?.source ?? Source(name: url.deletingPathExtension().lastPathComponent, path: path, isApp: url.pathExtension == "app")
         let found = await Task.detached(priority: .userInitiated) { () -> [Part] in
-            let files = Prospector.list(path)
+            let files = Prospector.list(path).filter { !others.contains($0.path) }
             return await withTaskGroup(of: [Part].self) { group in
                 let slice = max(1, files.count / 24 + 1)
                 for start in stride(from: 0, to: files.count, by: slice) {
                     group.addTask {
                         files[start..<min(files.count, start + slice)].compactMap { f in
-                            Analyzer.analyze(path: f.path).map { let p = Part(path: f.path, bytes: f.bytes, source: source, features: $0); _ = p.title; return p }
+                            if let p = known[f.path], p.bytes == f.bytes { return p }
+                            return Analyzer.analyze(path: f.path).map { let p = Part(path: f.path, bytes: f.bytes, source: source, features: $0); _ = p.title; return p }
                         }
                     }
                 }
@@ -140,6 +147,8 @@ import Workshop
         }.value
         guard !found.isEmpty else { return nil }
         let sorted = found.sorted { $0.path < $1.path }
+        if sorted == before.sorted(by: { $0.path < $1.path }), sorted.allSatisfy({ known[$0.path]?.bytes == $0.bytes }) { return shelf }
+        for p in sorted where known[p.path].map({ $0.bytes != p.bytes }) == true { verdicts[p.path] = nil }
         adopt(parts.filter { $0.source != source } + sorted)
         save()
         return shelves.first { $0.source == source }
@@ -180,6 +189,9 @@ import Workshop
         // Where everybody talks there is nothing else to choose.
         return chosen.contains(where: talks) && pool(scope).first.map(talks) == false
     }
+
+    /// There is another recording at this path now.
+    func forgetVerdict(_ path: String) { verdicts[path] = nil }
 
     /// An app was renamed or moved since the last search, and took all its sounds along.
     func follow(_ old: Source, to new: Source) {

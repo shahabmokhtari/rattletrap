@@ -74,12 +74,13 @@ final class FreshMenu: NSMenu, NSMenuDelegate {
         /// The caret may stay in the search field while the bench is being changed. The last thing done is taken back first.
         func text(_ can: KeyPath<UndoManager, Bool>) -> UndoManager? {
             guard let u = typing(), u[keyPath: can] else { return nil }
-            return !isFree() || bench.typedAt > bench.changedAt || !bench.undo[keyPath: can] ? u : nil
+            return !isFree() || bench.typedAt > bench.lastChange || !(bench.undo[keyPath: can] || bench.pending != nil) ? u : nil
         }
         let edit = menu("Edit", [
             BlockItem("Undo", "z", refresh: { i in
-                let own = text(\.canUndo), u = own ?? bench.undo
-                i.title = u.undoMenuItemTitle; return u.canUndo && (own != nil || isFree())
+                let own = text(\.canUndo), u = own ?? bench.undo, coming = own == nil ? bench.pending : nil
+                i.title = coming.map { u.undoMenuTitle(forUndoActionName: $0) } ?? u.undoMenuItemTitle
+                return (u.canUndo || coming != nil) && (own != nil || isFree())
             }) { if let u = text(\.canUndo) { u.undo() } else { bench.performUndo() } },
             BlockItem("Redo", "Z", .command, refresh: { i in
                 let own = text(\.canRedo), u = own ?? bench.undo
