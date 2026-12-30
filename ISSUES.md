@@ -465,3 +465,14 @@ ordinary person would run into; of three contrived cases one is fixed (259). The
 | 257 | "This peg plays 0" could be read as "plays nothing" | "This peg plays key 0" | Seen |
 | 258 | When two keys were used equally often in a row, the line at the pointer could change its mind on a redraw and name another key than the title: seen in one of eight fresh launches | The first of the most used keys, always | Twelve fresh launches: none |
 | 259 | Dropping an app during the first search and quitting before its end made nearly the whole Mac "new" the next day | Half a search is not saved | Test |
+
+## Round 21
+
+First-time user: nothing blocking or annoying. Designer: nothing embarrassing, nothing real. Hunter: one small bug. Measured: 118 frames a second and 474 MB under abuse,
+0.0% of the processor and 181 MB at rest; shortcuts and the work order round trip pass.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 260 | With the pointer at rest on a peg, taking that peg out (or an undo, or a new groove) changed the line at the pointer but not the headline: two keys on one screen (112, 166 and 258 again, by another way) | One place decides for both, whether the pointer moved, clicked or stayed | Tests |
+| 261 | The example in Help could be a thin sliver, which explains little | The tone most like what the text describes: loud at first, dying away all the way round | Seen, four launches |
+| 262 | Two folders with one name and as many sounds could change places in the catalogue | Their paths decide | Test |

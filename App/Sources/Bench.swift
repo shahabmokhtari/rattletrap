@@ -870,13 +870,18 @@ import Workshop
     }
 
     struct Example { var cam: Cam; var family: Family; var name: String }
-    /// The tone that starts most suddenly, where the step in the outline is easiest to see.
+    /// The tone most like the sound the text describes: it starts loud and dies away evenly, all the way round.
     var example: Example? {
         // Right after launch nothing may have been cut yet. Help never shows a blank, so one is cut on the spot.
         var cams = Dictionary(uniqueKeysWithValues: Family.tones.keyRange.compactMap { k in sound(k).map { (k, $0.cam) } })
         if cams.isEmpty, let k = Family.tones.keyRange.first(where: { kit.parts[$0] != nil }), let m = Machinist.machine(kit.parts[k]!, forKey: k) { cams[k] = m.cam }
-        func step(_ k: Int) -> Float { (cams[k]!.radius.first ?? 0) - (cams[k]!.radius.last ?? 0) - ((kit.parts[k]?.title.count ?? 0) > 18 ? 1 : 0) }
-        guard let key = cams.keys.max(by: { (step($0), $1) < (step($1), $0) }), let p = kit.parts[key] else { return nil }
+        func likeness(_ k: Int) -> Float {
+            let r = cams[k]!.radius, n = Float(max(1, r.count - 1))
+            var off: Float = 0
+            for (i, x) in r.enumerated() { off += abs(x - (0.95 - 0.8 * Float(i) / n)) }
+            return -off / (n + 1) - ((kit.parts[k]?.title.count ?? 0) > 18 ? 1 : 0)
+        }
+        guard let key = cams.keys.max(by: { (likeness($0), $1) < (likeness($1), $0) }), let p = kit.parts[key] else { return nil }
         var cam = cams[key]!; cam.marks = 0
         return Example(cam: cam, family: .of(key: key), name: p.title)
     }

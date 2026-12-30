@@ -313,7 +313,7 @@ import Workshop
         folders = folders.filter { f in parts.contains { holds(f, $0) } }
         for f in folders { by[f] = parts.filter { holds(f, $0) } }
         shelves = by.map { Shelf(source: $0.key, parts: Self.unique($0.value).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) }
-            .sorted { $0.parts.count != $1.parts.count ? $0.parts.count > $1.parts.count : $0.source.name < $1.source.name }
+            .sorted { $0.parts.count != $1.parts.count ? $0.parts.count > $1.parts.count : ($0.source.name, $0.source.path) < ($1.source.name, $1.source.path) }
     }
 
     /// Apps ship the same recording in several formats, and share theirs with each other. One name and one length is one sound.

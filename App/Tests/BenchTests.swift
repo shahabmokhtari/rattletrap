@@ -1917,4 +1917,46 @@ extension Hands { @MainActor @Suite(.serialized) struct Updates {   // apps and 
         let b = mac.bench(); await b.open(); #expect(await settled(b))
         #expect(b.library.newcomers.isEmpty, "\(b.library.newcomers.count) sounds offered as newly installed")
     }
+
+    /// Whether the headline and the line at a resting pointer name the same key.
+    @Test(arguments: ["control add", "remove", "undo", "groove"]) func headlineAndPointerAgree(how: String) async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open(); b.clearGroove()
+        #expect(await until(30) { (0..<keyCount).allSatisfy { b.sound($0) != nil && b.stage.parts[$0].landsAt.isFinite } })
+        // As a generated groove has it: a lead tick and one guest. Nobody has played yet.
+        for s in 0..<8 { b.setPeg(Peg(key: 12, velocity: 0.9), lane: 1, step: s) }
+        b.setPeg(Peg(key: 17, velocity: 0.9), lane: 1, step: 14)
+        let host = NSHostingController(rootView: BenchView(bench: b))
+        let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1180, height: 800), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+        w.contentViewController = host; w.setContentSize(NSSize(width: 1180, height: 800)); w.orderBack(nil)
+        defer { w.contentViewController = nil; w.orderOut(nil) }
+        func find(_ v: NSView) -> StageNSView? { (v as? StageNSView) ?? v.subviews.lazy.compactMap(find).first }
+        #expect(await until(20) { find(w.contentView!).map { $0.frame.width > 1000 } == true })
+        let v = try #require(find(w.contentView!))
+        try await Task.sleep(for: .seconds(1))
+        func e(_ t: NSEvent.EventType, _ s: Int) -> NSEvent { let c = v.plan.hole(1, s); return NSEvent.mouseEvent(with: t, location: v.convert(NSPoint(x: c.x, y: c.y), to: nil), modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+        func click(_ s: Int) { v.mouseDown(with: e(.leftMouseDown, s)); v.mouseUp(with: e(.leftMouseUp, s)) }
+        let at = how == "control add" ? 20 : 14
+        v.mouseMoved(with: e(.mouseMoved, at)); try await Task.sleep(for: .seconds(1))
+        #expect(b.pointed == b.plate?.key, "control before: line \(b.pointed ?? -1), title \(b.plate?.key ?? -1)")
+        switch how {
+        case "control add": click(20)
+        case "remove": click(14)
+        case "undo": b.performUndo()     // takes back the guest peg under the pointer
+        default: for _ in 0..<40 { b.newGroove(); try await Task.sleep(for: .milliseconds(120)); if b.pointed != b.plate?.key { break } }
+        }
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(b.pointed != nil); #expect(!b.isRunning)
+        #expect(b.pointed == b.plate?.key, "\(how): the line and the lit letter say key \(b.pointed ?? -1) (room \(b.isPointingAtRoom)), the headline describes key \(b.plate?.key ?? -1)")
+        if how == "remove" { let says = b.pointed; click(14); #expect(b.stage.pegs[1][14]?.key == says, "the peg it promised") }
+    }
+
+    /// Two dropped folders of one name and size keep their places in the catalogue.
+    @Test func twinsKeepTheirPlace() async throws {
+        let mac = try PretendMac(), one = try PretendMac(apps: ["X", "Xx"], sounds: 6), two = try PretendMac(apps: ["Y", "Yy"], sounds: 6), b = mac.bench(); await b.open()
+        for m in [one, two] { b.take([m.apps], at: nil); #expect(await until(40) { b.scope?.path == m.apps.resolvingSymlinksInPath().path }) }
+        var orders = Set<[String]>(), hold: [[Int]] = []
+        for i in 0..<200 { hold.append([Int](repeating: i, count: 5 + i % 90)); b.library.forgetMissing(like: []); orders.insert(b.library.shelves.map(\.id)) }
+        #expect(orders.count == 1, "\(orders.count) orders of the same shelves")
+        #expect(hold.count == 200)
+    }
 } }

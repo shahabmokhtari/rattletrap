@@ -248,7 +248,6 @@ final class StageNSView: MTKView {
         bench.stage.hover = t
         point(at: t)
         if case .well(let k) = t, !bench.isRunning { bench.show(k) }
-        if case .hole(let l, let s) = t, !bench.isRunning { bench.show(bench.stage.pegs[l][s]?.key ?? bench.partForLane(l)) }
         bench.stage.busy(until: bench.stage.now + 0.05)
         bench.stage.invalidate()
     }
@@ -259,6 +258,8 @@ final class StageNSView: MTKView {
         var key: Int?, isRoom = false
         if case .hole(let l, let s)? = t { isRoom = bench.stage.pegs[l][s] == nil; key = bench.stage.pegs[l][s]?.key ?? bench.partForLane(l) }
         if bench.pointed != key { bench.pointed = key }
+        // The headline speaks of the same key, also when a click or an undo has changed what is under a pointer at rest.
+        if let key, !bench.isRunning, bench.shown != key || !bench.isShownByHand { bench.show(key) }
         if bench.isPointingAtRoom != isRoom { bench.isPointingAtRoom = isRoom }
         var row: Family?
         if case .lane(let l)? = t { row = Family(rawValue: l) }
