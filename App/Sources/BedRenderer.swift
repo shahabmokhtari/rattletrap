@@ -218,7 +218,8 @@ import Workshop
                                 grooves: SIMD4(g[0], g[1], g[2], flash), alpha: stage.isPlacing && stage.hover != .well(k) ? alpha * 0.4 : alpha, zoom: zoom,
                                 hover: stage.hover == .well(k) ? 1 : 0, kept: Float(stage.cams[k].marks)))
         }
-        for k in 0..<keyCount where stage.parts[k].kept && stage.parts[k].hasCam { out.append(Instance(pos: v(layout.well(k)), radius: R, kind: 5, color: .zero)) }
+        // A clamp holds a disc that is there, never one on its way.
+        for k in 0..<keyCount where stage.parts[k].kept && stage.parts[k].hasCam && stage.parts[k].looseAt == nil && t >= stage.parts[k].landsAt { out.append(Instance(pos: v(layout.well(k)), radius: R, kind: 5, color: .zero)) }
         return out
     }
 }

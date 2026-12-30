@@ -251,4 +251,24 @@ import Testing
         let part = try dir.part("s.wav", tone(330, seconds: 5, decay: 0) + silence(1.5) + tone(330, seconds: 2, decay: 0))
         #expect(abs(part.seconds - 8.5) < 0.01); #expect(abs(try #require(Machinist.original(part)).seconds - 8.5) < 0.05)
     }
+
+    @Test func aSilentEndIsNotSound() throws {
+        let dir = try TempDir(); defer { dir.remove() }
+        let part = try dir.part("s.wav", tone(330, seconds: 3.5, decay: 0) + silence(4))
+        #expect(abs(part.seconds - 3.5) < 0.01)
+        let rested = try dir.part("r.wav", tone(330, seconds: 5, decay: 0) + silence(2) + tone(330, seconds: 1, decay: 0) + silence(3))
+        #expect(abs(rested.seconds - 8) < 0.01)
+    }
+
+    @Test func soundsFollowTheirApp() throws {
+        let dir = try TempDir(); defer { dir.remove() }
+        var part = try dir.part("Old.app/Contents/Resources/a.wav", tone(330, seconds: 0.3))
+        let old = dir.url.appending(path: "Old.app").path, new = dir.url.appending(path: "New.app").path
+        part.source = Source(name: "Old", path: old, isApp: true); part.bytes = try Data(contentsOf: URL(fileURLWithPath: part.path)).count
+        #expect(Prospector.moved([part]) { Issue.record("nothing is missing, so nothing is looked for"); return [] }.isEmpty)
+        try FileManager.default.moveItem(atPath: old, toPath: new)
+        let now = try #require(Prospector.moved([part]) { [old, new] }[part.path])
+        #expect(now.path == new + "/Contents/Resources/a.wav"); #expect(now.source.name == "New"); #expect(now.features == part.features)
+        part.bytes += 1; #expect(Prospector.moved([part]) { [old, new] }.isEmpty, "another file with the same name is not the same sound")
+    }
 }

@@ -153,7 +153,7 @@ import Workshop
     /// `ready` is called as soon as there is something to play, which can be long before the whole Mac has been searched again.
     func open(ready: () -> Void = {}) async {
         defer { isOpening = false; let w = waiting; waiting = []; w.forEach { $0() } }
-        let remembered = await library.restore(), last = loadState().flatMap { $0.kit.isEmpty ? nil : $0 }
+        let remembered = await library.restore(), last = await followed(loadState().flatMap { $0.kit.isEmpty ? nil : $0 })
         if remembered {
             if let old = last {
                 await put(old, style: .settle)
@@ -218,6 +218,20 @@ import Workshop
             kit = KitBuilder.build(from: library.pool(scope), seed: seed, keeping: old)
         }
         return kit
+    }
+
+    /// A bench whose sounds have moved along with their apps.
+    private func followed(_ old: State?) async -> State? {
+        guard var next = old else { return nil }
+        let parts = next.kit.parts.compactMap { $0 }, roots = roots
+        let moved = await Task.detached(priority: .userInitiated) { Prospector.moved(parts, roots: roots) }.value
+        guard !moved.isEmpty else { return old }
+        if let from = parts.first(where: { $0.source == next.scope && moved[$0.path] != nil }) { next.scope = moved[from.path]!.source }
+        for (k, p) in next.kit.parts.enumerated() {
+            guard let p, let now = moved[p.path] else { continue }
+            next.kit.follow(now, on: k)
+        }
+        return next
     }
 
     /// Parts whose app has been deleted make way for their nearest relatives.
@@ -454,36 +468,40 @@ import Workshop
         settled = mine
         guard source != scope else { return }
         held = nil
-        practice = max(practice, 71)   // no need to be told about dropping apps
+        stage.loosen((0..<keyCount).filter { !kit.kept.contains($0) })
         Task {
             var kit: Kit, base: Kit
             repeat {
                 base = self.kit
                 kit = await buildKit(scope: source, seed: .random(in: 0 ... .max), keeping: base)
-                guard mine == settled, !kit.isEmpty else { return }
+                guard mine == settled, !kit.isEmpty else { stage.tighten(); return }
             } while self.kit.keptParts != base.keptParts   // something was kept or released in the meantime
             var next = state; next.kit = kit; next.scope = source
-            change(to: next, named: source.map { "Use Only \($0.name)" } ?? "Use Everything", style: .firstDrop)
+            practice = max(practice, 71)   // no need to be told about dropping apps
+            change(to: next, named: source.map { "Use Only \($0.name)" } ?? "Use Everything", style: .firstDrop) { self.stage.tighten() }
         }
     }
 
     /// Sounds from newly installed apps, without the ones that turn out to be somebody talking.
     var newcomers: [Part] { library.newcomers.filter { (library.verdicts[$0.path]?.speech ?? 0) < 0.6 } }
 
+    /// As many of them as are tried at a time, and as there is room for.
+    var offer: [Part] { Array(newcomers.prefix(min(12, max(1, keyCount - kit.kept.count)))) }
+
     /// Puts sounds from newly installed apps on the keys they suit best.
     func tryNewcomers() {
-        let fresh = newcomers
+        let fresh = offer
         guard !fresh.isEmpty else { return }
         var next = state, free = Set(0..<keyCount).subtracting(kit.kept)
         guard !free.isEmpty else { sayThatIsAll(); return }
-        for p in fresh.prefix(12) {
+        for p in fresh {
             guard let key = free.max(by: { a, b in
                 let x = p.features.fitness(for: .of(key: a)), y = p.features.fitness(for: .of(key: b))
                 return x != y ? x < y : a > b
             }) else { break }
             next.kit.put(p, on: key); free.remove(key)
         }
-        library.forgetNewcomers()
+        library.forgetNewcomers(fresh)
         settled = ticket()
         change(to: next, named: "Try New Sounds", style: .firstDrop)
     }
@@ -665,6 +683,8 @@ import Workshop
     private func commit(_ next: State) -> State {
         let old = state
         state = next
+        // Discs that have to be cut first rise at once, so that a slow Mac still answers.
+        stage.loosen((0..<keyCount).filter { let tag = Self.tag($0, next.kit); return tag != Self.tag($0, old.kit) && machined[tag] == nil })
         if next.groove != old.groove { sendGroove(next.groove, old: old.groove) }
         stage.sync(next)
         if !audio.isRunning { audio.mixer.pump() }

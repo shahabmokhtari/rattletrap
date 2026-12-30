@@ -204,7 +204,8 @@ struct Nameplate: View {
         let w = words
         HStack(alignment: .top, spacing: 14) {
             if let held = bench.held, bench.notice == nil {
-                SoundDisc(part: held, size: 56 * z, turns: 1).id(held.path)
+                // As large as the drawing in an app's icon, in the same place, so the title stays where it is.
+                SoundDisc(part: held, size: 51 * z, turns: 1).id(held.path).frame(width: 56 * z, height: 56 * z, alignment: .topLeading)
             } else if let icon = w.icon {
                 // Mac icons carry their own margin; let the drawing, not the box, meet the left edge.
                 SourceIcon(source: icon, size: 62 * z).padding(.leading, -6 * z).padding(.top, -4 * z)
@@ -270,13 +271,12 @@ private struct Whereabouts: View {
                     HStack(spacing: 10 * z) {
                         Text(scopeLine).font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
                         Button { bench.use(only: nil) } label: { Text("Use everything again").underline(true, color: .inkSoft.opacity(0.5)) }.buttonStyle(LineButtonStyle())
-                    }
+                    }.transition(.inTurn)
                 } else if let line = newcomerLine {
-                    Button { bench.tryNewcomers() } label: { Text(line).underline(true, color: .inkSoft.opacity(0.5)) }.buttonStyle(LineButtonStyle()).help("Put the new sounds on the keys that suit them")
+                    Button { bench.tryNewcomers() } label: { Text(line).underline(true, color: .inkSoft.opacity(0.5)) }.buttonStyle(LineButtonStyle()).help("Put the new sounds on the keys that suit them").transition(.inTurn)
                 } else if let hint = bench.hint, bench.held == nil {
                     Text(hint).font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft).id(hint)
-                        // One line leaves before the next one comes, or both would be unreadable.
-                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.3).delay(0.14)), removal: .opacity.animation(.easeOut(duration: 0.12))))
+                        .transition(.inTurn)
                 }
             }
         }
@@ -290,10 +290,17 @@ private struct Whereabouts: View {
         return others.isEmpty ? "Only \(s.name)" : "\(s.name) and \(others.count) \(areKept ? "kept" : others.count == 1 ? "other" : "others")"
     }
     private var newcomerLine: String? {
-        let n = bench.newcomers
+        let n = bench.offer
         guard let first = n.first else { return nil }
         let places = Set(n.map(\.source)).count
         return "Try \(n.count) new \(n.count == 1 ? "sound" : "sounds") from \(places == 1 ? first.source.name : "\(places) places")"
+    }
+}
+
+private extension AnyTransition {
+    /// One line leaves before the next one comes, or both would be unreadable.
+    static var inTurn: AnyTransition {
+        .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.3).delay(0.14)), removal: .opacity.animation(.easeOut(duration: 0.12)))
     }
 }
 

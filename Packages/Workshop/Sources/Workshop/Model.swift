@@ -120,7 +120,7 @@ public struct Part: Codable, Sendable, Identifiable, Hashable {
     public var bytes: Int
     public var source: Source
     public var features: Features
-    /// Seconds in the whole file, when that is more than the analyser reads.
+    /// When the last of it is heard, counted from the start of the file, if that is beyond what the analyser reads.
     public var length: Double?
     /// How long the sound is, for people.
     public var seconds: Double { max(length ?? 0, features.duration) }
@@ -128,7 +128,8 @@ public struct Part: Codable, Sendable, Identifiable, Hashable {
     public init(path: String, bytes: Int, source: Source, features: Features) {
         self.path = path; self.bytes = bytes; self.source = source; self.features = features
         // Only part of a long file is read, and that part may end in a rest. Short sounds need no second look.
-        if features.onset + features.duration > Analyzer.readSeconds / 2, let s = AudioIO.seconds(path), s > Analyzer.readSeconds - 0.1 { length = s }
+        let end = features.onset + features.duration
+        if end > Analyzer.readSeconds / 2 { length = AudioIO.lastSound(path, after: max(end, Analyzer.readSeconds - 0.1), floor: features.peak * 0.02) }
     }
 
     public var fileName: String { (path as NSString).lastPathComponent }

@@ -83,6 +83,22 @@ public struct Prospector: Sendable {
         "FaceTimeNotificationUI": "FaceTime Calls", "HeadphoneCommonUIKit": "Headphones", "PHASE": "Spatial Audio", "Quartz": "Image Kit",
     ]
 
+    /// Where sounds went whose app was renamed or moved: the same file, at the same place inside another of the `roots`.
+    /// The answer goes by the old path. Costs nothing while every file is where it was.
+    public static func moved(_ parts: [Part], roots: () -> [String]) -> [String: Part] {
+        let fm = FileManager.default
+        let gone = parts.filter { $0.path.hasPrefix($0.source.path + "/") && !fm.fileExists(atPath: $0.path) }
+        guard !gone.isEmpty else { return [:] }
+        let roots = roots()
+        var out: [String: Part] = [:]
+        for p in gone {
+            let inside = p.path.dropFirst(p.source.path.count)
+            guard let now = roots.lazy.map({ $0 + inside }).first(where: { ((try? fm.attributesOfItem(atPath: $0))?[.size] as? Int) == p.bytes }) else { continue }
+            var q = p; q.path = now; q.source = source(of: now); out[p.path] = q
+        }
+        return out
+    }
+
     /// Names the outermost bundle a file lives in.
     public static func source(of path: String) -> Source {
         if path.hasPrefix("/System/Library/Sounds/") {

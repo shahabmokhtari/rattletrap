@@ -2,8 +2,22 @@ import AVFoundation
 import Accelerate
 
 public enum AudioIO {
-    static func seconds(_ path: String) -> Double? {
-        (try? AVAudioFile(forReading: URL(fileURLWithPath: path))).map { Double($0.length) / $0.processingFormat.sampleRate }
+    /// When the last thing louder than `floor` ends, looking from the end of the file back to `from`. Nil if there is nothing after that.
+    static func lastSound(_ path: String, after from: Double, floor: Float) -> Double? {
+        guard let f = try? AVAudioFile(forReading: URL(fileURLWithPath: path)) else { return nil }
+        let rate = f.processingFormat.sampleRate, start = AVAudioFramePosition(from * rate), block = AVAudioFramePosition(rate)
+        guard let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(block)) else { return nil }
+        var end = f.length
+        while end > start {
+            let at = max(start, end - block)
+            f.framePosition = at
+            guard (try? f.read(into: b, frameCount: AVAudioFrameCount(end - at))) != nil, let d = b.floatChannelData else { return nil }
+            for i in stride(from: Int(b.frameLength) - 1, through: 0, by: -1) where (0..<Int(b.format.channelCount)).contains(where: { abs(d[$0][i]) > floor }) {
+                return Double(at + AVAudioFramePosition(i) + 1) / rate
+            }
+            end = at
+        }
+        return nil
     }
 
     /// Decodes to mono. Returns nil for anything unreadable, empty or silent.

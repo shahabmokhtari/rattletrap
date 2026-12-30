@@ -4,6 +4,12 @@ import Foundation
 public struct Kit: Codable, Sendable, Equatable {
     public var parts: [Part?]
     public var kept: Set<Int> = []
+    /// The same sound under a new path, after its app was renamed or moved.
+    public mutating func follow(_ part: Part, on key: Int) {
+        if let s = settled?[key], s.path == parts[key]?.path { settled![key] = Settled(path: part.path, copy: s.copy) }
+        parts[key] = part
+    }
+
     /// Copies whose pitch is settled. It holds only for as long as the key has the same sound.
     public var settled: [Int: Settled]?
     public struct Settled: Codable, Sendable, Equatable { public var path: String; public var copy: Int }

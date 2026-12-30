@@ -53,7 +53,7 @@ extension UTType { static let workOrder = UTType(exportedAs: "com.percussivemain
         Task {
             await bench.open {
                 isOpen = true
-                for u in pending { bench.take([u], at: nil) }
+                bench.take(pending, at: nil)
                 pending = []
             }
         }

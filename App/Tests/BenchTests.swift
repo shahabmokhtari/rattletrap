@@ -737,7 +737,7 @@ import Workshop
         let theirs = try PretendMac(apps: ["Other"], sounds: 60), a = theirs.bench(); await a.open()
         let file = theirs.root.appending(path: "o.workorder"); a.save(to: file)
         for p in a.library.parts { try FileManager.default.removeItem(atPath: p.path) }
-        let mac = try PretendMac(sounds: 500), away = try PretendMac(apps: ["Mine"], sounds: 3), b = mac.bench()
+        let mac = try PretendMac(sounds: 1500), away = try PretendMac(apps: ["Mine"], sounds: 3), b = mac.bench()
         let opening = Task { await b.open() }
         #expect(await until { b.library.phase == .looking })
         if appFirst { b.take([away.apps.appending(path: "Mine.app")], at: nil); #expect(await until(20) { b.isReady }) }
@@ -1136,5 +1136,133 @@ extension Hands { @MainActor @Suite(.serialized) struct Evenings {   // inside, 
         #expect(w.firstResponder is NSText); #expect(undo.validateMenuItem(undo))
         let title = undo.title; _ = undo.target?.perform(undo.action, with: undo)
         #expect(b.kit == kit, "\(how): Command-Z is \"\(title)\", field now \"\(t.string)\", sounds not brought back; hint \(b.hint ?? "-")")
+    }
+} }
+
+extension Hands { @MainActor @Suite(.serialized) struct SecondWeek {   // apps come and go
+    private func settled(_ b: Bench) async -> Bool {
+        await until(90) { (0..<keyCount).allSatisfy { b.kit.parts[$0] != nil && b.sound($0) != nil && b.stage.parts[$0].landsAt.isFinite && b.stage.parts[$0].looseAt == nil } }
+    }
+    private func all(_ m: NSMenu) -> [BlockItem] { m.items.flatMap { i -> [BlockItem] in if let s = i.submenu { s.delegate?.menuNeedsUpdate?(s); return all(s) }; return (i as? BlockItem).map { [$0] } ?? [] } }
+    private func item(_ m: NSMenu, _ t: String) throws -> BlockItem {
+        let i = try #require(all(m).first { _ = $0.validateMenuItem($0); return $0.title == t }, "no item \(t)"); return i
+    }
+    private func go(_ i: BlockItem) { #expect(i.validateMenuItem(i), "\(i.title) is off"); _ = i.target?.perform(i.action, with: i) }
+    private func write(_ x: [Float], _ f: URL) throws { try FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true); try Exporter.write(left: x, right: x, to: f) }
+    private func tone(_ s: Double, _ hz: Double = 330) -> [Float] { (0..<Int(s * 48000)).map { Float(sin(2 * .pi * hz * Double($0) / 48000)) * 0.5 } }
+    private func still(_ s: Double) -> [Float] { .init(repeating: 0, count: Int(s * 48000)) }
+
+    @Test func everyMainMenuItem() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open(); #expect(await settled(b))
+        let m = MainMenu.make(bench: b, notes: {}); var noted = false
+        let m2 = MainMenu.make(bench: b, notes: { noted = true }); go(try item(m2, "Service Notes")); #expect(noted)
+        func undoes(_ title: String, named: String? = nil, _ check: (Bench.State, Bench.State) -> Bool) async throws {
+            let was = b.state; go(try item(m, title))
+            #expect(await until(60) { b.state != was }, "\(title) changed nothing"); #expect(await settled(b))
+            let now = b.state; #expect(check(was, now), "\(title) did something else")
+            let u = try #require(all(m).first { $0.keyEquivalent == "z" }), r = try #require(all(m).first { $0.keyEquivalent == "Z" })
+            #expect(u.validateMenuItem(u)); if let named { #expect(u.title == "Undo \(named)") }
+            go(u); #expect(b.state == was, "\(title) not undone"); go(r); #expect(b.state == now, "\(title) not redone"); #expect(await settled(b))
+        }
+        try await undoes("New Sounds", named: "New Sounds") { a, c in c.groove == a.groove && c.kit.parts != a.kit.parts && c.scope == a.scope }
+        try await undoes("New Groove", named: "New Groove") { a, c in c.kit == a.kit && c.groove != a.groove }
+        for f in Family.allCases { try await undoes(f.name, named: "Mute \(f.name)") { a, c in c.groove.isMuted(f) && c.kit == a.kit }; let i = try item(m, f.name); #expect(i.state == .on) }
+        let ex = try item(m, "Export Audio…"); #expect(!ex.validateMenuItem(ex))
+        for f in Family.allCases { try await undoes(f.name, named: "Unmute \(f.name)") { _, c in !c.groove.isMuted(f) } }
+        if b.groove.tempo > 170 || b.groove.tempo < 70 { b.setTempo(100) }
+        try await Task.sleep(for: .seconds(1.2))
+        try await undoes("Faster", named: "Change Tempo") { a, c in c.groove.tempo == a.groove.tempo + 1 }
+        try await undoes("Slower", named: "Change Tempo") { a, c in c.groove.tempo == a.groove.tempo - 1 }
+        for s in b.library.shelves {
+            let t = "\(s.source.name) (\(s.parts.count))"
+            try await undoes(t, named: "Use Only \(s.source.name)") { _, c in c.scope == s.source && c.kit.parts.allSatisfy { $0?.source == s.source } }
+            #expect(try item(m, t).state == .on)
+        }
+        try await undoes("Use Everything on This Mac", named: "Use Everything") { _, c in c.scope == nil }
+        try await undoes("Clear Groove", named: "Clear Groove") { a, c in c.groove.isEmpty && c.groove.tempo == a.groove.tempo }
+        b.performUndo()
+        go(try item(m, "Show Catalogue")); #expect(b.isCatalogueOpen); go(try item(m, "Hide Catalogue")); #expect(!b.isCatalogueOpen)
+        let n = b.searches; go(try item(m, "Find a Sound…")); #expect(b.isCatalogueOpen && b.searches == n + 1); b.isCatalogueOpen = false
+        let quiet = b.state
+        go(try item(m, "Start")); #expect(b.isRunning); go(try item(m, "Stop")); #expect(!b.isRunning)
+        go(try item(m, "Record")); #expect(b.isRecording && b.isRunning); go(try item(m, "Stop Recording")); #expect(!b.isRecording && b.isRunning)
+        go(try item(m, "Silence")); #expect(!b.isRunning); #expect(b.state == quiet)
+        for style in Groove.styleNames { let was = b.state; b.newGroove(style: style); #expect(b.groove.name == style); #expect(b.groove.mutes == was.groove.mutes); b.performUndo(); #expect(b.state == was) }
+        // every standard item has somebody to answer it
+        for i in m.items.compactMap(\.submenu).flatMap(\.items) where !(i is BlockItem) && !i.isSeparatorItem && i.submenu == nil {
+            let a = try #require(i.action); #expect(NSApplication.instancesRespond(to: a) || NSWindow.instancesRespond(to: a) || NSTextView.instancesRespond(to: a), "\(i.title)")
+        }
+    }
+
+    @Test func everyDiscMenuItem() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open(); #expect(await settled(b))
+        let v = StageNSView(bench: b), w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1180, height: 800), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+        w.contentView = v; defer { w.contentView = nil }; v.setFrameSize(NSSize(width: 1180, height: 800))
+        func menu(_ c: CGPoint) -> NSMenu? { v.menu(for: NSEvent.mouseEvent(with: .rightMouseDown, location: v.convert(NSPoint(x: c.x, y: c.y), to: nil), modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!) }
+        #expect(menu(v.plan.hole(1, 3)) == nil); #expect(menu(CGPoint(x: v.plan.left + 3, y: v.plan.hole(1, 0).y)) == nil)
+        for k in [3, 14, 25, 32, 37] {
+            func pick(_ start: String) throws { let m = try #require(menu(v.plan.well(k))); go(try #require(all(m).first { $0.title.hasPrefix(start) }, "\(start) missing")) }
+            var was = b.state
+            try pick("Play"); #expect(b.state == was && b.shown == k)
+            try pick("Swap for"); #expect(b.state.kit.parts[k] != was.kit.parts[k]); #expect((0..<keyCount).filter { b.kit.parts[$0] != was.kit.parts[$0] } == [k]); #expect(await settled(b))
+            b.performUndo(); #expect(b.state == was); #expect(await settled(b))
+            try pick("Keep When"); #expect(b.kit.kept.contains(k)); #expect(all(menu(v.plan.well(k))!).first { $0.title.hasPrefix("Keep") }?.state == .on)
+            try pick("Keep When"); #expect(!b.kit.kept.contains(k)); b.performUndo(); #expect(b.kit.kept.contains(k)); b.performUndo(); #expect(b.state == was)
+            was = b.state; let s = b.kit.parts[k]!.source
+            try pick("Use Only"); #expect(await until(60) { b.scope == s }); #expect(await settled(b)); #expect(!all(menu(v.plan.well(k))!).contains { $0.title.hasPrefix("Use Only") })
+            b.performUndo(); #expect(b.state == was); #expect(await settled(b))
+        }
+    }
+
+    /// The app of a kept sound was renamed or moved between two launches. The very same file is still on this Mac.
+    @Test(arguments: ["Alpha 2", "Alpha"]) func aKeptSoundWhoseAppWasRenamed(to name: String) async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open(); #expect(await settled(a))
+        let k = 14, p = a.library.parts.first { $0.source.name == "Alpha" }!
+        a.held = p; a.press(k); #expect(await settled(a)); a.rememberNow(); try await Task.sleep(for: .seconds(2))
+        let alphas = (0..<keyCount).filter { a.kit.parts[$0]?.source.name == "Alpha" }
+        if name != "Alpha" { try FileManager.default.moveItem(at: mac.apps.appending(path: "Alpha.app"), to: mac.apps.appending(path: "\(name).app")) }
+        let b = mac.bench(); await b.open(); #expect(await settled(b))
+        #expect(b.library.parts.contains { $0.fileName == p.fileName && $0.bytes == p.bytes }, "control: the same file is in the catalogue")
+        #expect(b.kit.parts[k]?.fileName == p.fileName, "kept \(p.fileName), now \(b.kit.parts[k]?.fileName ?? "-"), kept: \(b.kit.kept.contains(k)); notice: \(b.notice?.text ?? "-")")
+        #expect(b.kit.kept.contains(k)); let same = alphas.filter { b.kit.parts[$0]?.fileName == a.kit.parts[$0]?.fileName }.count
+        #expect(same == alphas.count, "\(same) of \(alphas.count) of its sounds are still on their keys")
+    }
+
+    /// App of a kept sound removed, another installed, between two launches.
+    @Test func oneAppGoneAnotherInstalled() async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open(); #expect(await settled(a))
+        let p = a.library.parts.first { $0.source.name == "Alpha" }!, q = a.library.parts.first { $0.source.name == "Beta" }!
+        a.held = p; a.press(14); a.held = q; a.press(20); #expect(await settled(a)); a.rememberNow(); try await Task.sleep(for: .seconds(2))
+        try FileManager.default.removeItem(at: mac.apps.appending(path: "Alpha.app")); try mac.install("Delta", sounds: 30, seed: 40)
+        let b = mac.bench(); await b.open(); #expect(await settled(b))
+        #expect(!b.kit.parts.contains { $0?.source.name == "Alpha" }); #expect(b.kit.parts[20] == q && b.kit.kept == [20])
+        #expect(!b.library.shelves.contains { $0.source.name == "Alpha" });  #expect(b.notice?.isProblem == true); #expect(!b.undo.canUndo)
+        let n = b.newcomers.count; #expect(n == 30, "\(n)"); let was = b.state; #expect(b.offer.count == 12); b.tryNewcomers(); #expect(b.newcomers.count == 18, "what found no place is still offered"); #expect(await settled(b))
+        let put = b.kit.parts.filter { $0?.source.name == "Delta" }.count;
+        b.performUndo(); #expect(b.state == was); #expect(b.kit.parts[20] == q)
+        b.rememberNow(); try await Task.sleep(for: .seconds(2)); let c = mac.bench(); await c.open(); #expect(await settled(c)); #expect(c.state == b.state); #expect(c.notice == nil)
+    }
+
+    /// Double-clicked in Finder while the app was closed: AppDelegate hands it over in `ready`.
+    @Test(arguments: [false, true]) func anOrderOpenedAtLaunch(first: Bool) async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open(); #expect(await settled(a))
+        a.toggleKept(5); a.setTempo(133); let f = mac.root.appending(path: "one.workorder"); try a.workOrder().encoded().write(to: f); let one = a.state
+        a.toggleKept(5); let k = a.kit; a.newParts(); #expect(await until(60) { a.kit.parts != k.parts }); a.setTempo(99); #expect(await settled(a)); a.rememberNow(); try await Task.sleep(for: .seconds(2))
+        let last = a.state; if first { try FileManager.default.removeItem(at: mac.support) }
+        try mac.install("Delta", sounds: 30, seed: 40)
+        let b = mac.bench(); await b.open { b.take([f], at: nil) }
+        #expect(await until(60) { b.groove == one.groove }); #expect(await settled(b))
+        #expect(b.kit.parts == one.kit.parts && b.kit.kept == [5]);  #expect(b.notice?.text.contains("All of its") == true)
+        b.performUndo(); if !first { #expect(b.state == last) }; b.performRedo(); #expect(b.groove == one.groove)
+    }
+
+    /// Two selected in Finder and opened together: with the app running the first is opened and it says so.
+    @Test(arguments: [true, false]) func twoOrders(atLaunch: Bool) async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open(); #expect(await settled(a)); a.rememberNow(); try await Task.sleep(for: .seconds(2))
+        var fs: [URL] = []; for (i, t) in [71.0, 172.0].enumerated() { a.setTempo(t); let f = mac.root.appending(path: "n\(i).workorder"); try a.workOrder().encoded().write(to: f); fs.append(f) }
+        let b = mac.bench()
+        if atLaunch { await b.open { b.take(fs, at: nil) } } else { await b.open(); b.take(fs, at: nil) }
+        try await Task.sleep(for: .seconds(3));
+        #expect(b.groove.tempo == 71 && b.notice?.text.contains("Only this one") == true)
     }
 } }

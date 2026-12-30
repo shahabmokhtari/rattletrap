@@ -31,7 +31,7 @@ import Workshop
     private let store: URL?
 
     private struct Snapshot: Codable {
-        static let current = 4
+        static let current = 5
         var version = current
         var parts: [Part]
         var verdicts: [String: Hearing.Verdict]
@@ -159,7 +159,7 @@ import Workshop
         return quiet.isEmpty ? base : quiet
     }
 
-    func forgetNewcomers() { newcomers = [] }
+    func forgetNewcomers(_ some: [Part]) { let paths = Set(some.map(\.path)); newcomers.removeAll { paths.contains($0.path) } }
 
     /// Classifies these sounds now, so that no voice ends up on the bench.
     func hear(_ some: [Part]) async {

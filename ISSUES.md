@@ -332,3 +332,21 @@ after a launch takes a few seconds on a quiet Mac and up to 40 on this one while
 Whole evenings of ordinary use (keep, swap, new sounds, record, search, place, save, reopen, undo all the way and back) are now tests too.
 
 Not changed, on purpose: Save shows only its icon when a long groove name leaves no room; discs fade while a sound waits for its key.
+
+## Round 12
+
+Designer: nothing embarrassing. Bug hunt: nothing serious; every item of every menu was invoked, undone and redone. Measured: 119.9 frames a second
+under abuse, 458 MB; a first search takes 8 seconds with the Mac's load average above 900.
+Two captures of this round were taken while the Mac stood still for ten seconds. They showed what a slow Mac would show, so they counted.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 204 | On a slow Mac a placed sound had its clamps before its disc, so the old sound looked kept | The old disc rises at once; clamps close on a disc that has landed | Seen, frame by frame |
+| 205 | On a slow Mac nothing answered an app that was dropped | The discs rise at once, as they do for New Sounds | Seen |
+| 206 | "Everything stays the way you leave it" and "Mail and 1 kept" were drawn over each other for a moment | One line leaves before the next one comes | Seen |
+| 207 | The title moved by a few points when a held sound was placed | The disc is as large as the drawing in an icon | Seen |
+| 208 | An app that was renamed or moved lost its kept sounds, and the notice said the file had gone | Its sounds are looked for at the same place in every other app before anything is replaced | Tests |
+| 209 | Since 202, silence at the end of a file counted as sound (about 14 sounds here). My own regression | A sound ends with the last thing that can be heard | Tests, seen on this Mac's files |
+| 210 | A catalogue from before 202 kept its wrong lengths | It is made anew once | By reading |
+| 211 | "Try 30 new sounds" placed twelve and forgot the rest | It offers twelve, and then the others | Test |
+| 212 | Of two work orders opened together at launch the last won without a word; in a running app the first wins and says so | The same in both | Test |
