@@ -452,3 +452,16 @@ the work order round trip pass.
 | 253 | `test.sh` could swallow the result of the app tests, and a run that found no tests counted as passed | The line is always shown, and none is a failure | Run |
 | 254 | An app tidied into a folder of Applications between launches lost its kept sounds (a gap in 208), and so did apps in a maker's folder that was renamed | It is looked for there too | Tests |
 | 255 | A folder dropped during the first search kept only its loose sounds; unknown apps in a dropped folder got no shelf of their own | A dropped folder is always remembered, and an app inside it counts as an app | Tests |
+
+## Round 20
+
+First-time user: nothing blocking. Designer: one real flaw, 256, which was also found here. Hunter: played the README from top to bottom, one sitting and the next day, and found nothing an
+ordinary person would run into; of three contrived cases one is fixed (259). The other two stay: a dropped folder with only apps in it that is renamed between launches loses the
+"only this folder" setting, not its sounds; and a deleted app whose sound exists elsewhere with the same inner path and byte count is taken for moved.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 256 | A disc under the pointer looked half transparent, as if it were disabled: hovering added grey to the metal and paled the well around it | Hovering puts more light on the metal and keeps its colour | Seen, light and dark |
+| 257 | "This peg plays 0" could be read as "plays nothing" | "This peg plays key 0" | Seen |
+| 258 | When two keys were used equally often in a row, the line at the pointer could change its mind on a redraw and name another key than the title: seen in one of eight fresh launches | The first of the most used keys, always | Twelve fresh launches: none |
+| 259 | Dropping an app during the first search and quitting before its end made nearly the whole Mac "new" the next day | Half a search is not saved | Test |

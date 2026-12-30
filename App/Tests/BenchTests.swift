@@ -290,12 +290,21 @@ import Workshop
     }
 
     @Test func foldersWithOneNameLiveSideBySide() async throws {
-        let mac = try PretendMac(), one = try PretendMac(apps: ["X"], sounds: 6), two = try PretendMac(apps: ["Y"], sounds: 6), b = mac.bench(); await b.open()
+        let mac = try PretendMac(), one = try PretendMac(apps: ["X", "Xx"], sounds: 6), two = try PretendMac(apps: ["Y", "Yy"], sounds: 6), b = mac.bench(); await b.open()
+        let before = b.library.parts.count
         for m in [one, two] {
             b.take([m.apps], at: nil)
-            #expect(await until { b.scope?.path == m.apps.resolvingSymlinksInPath().path })
+            #expect(await until(30) { b.scope?.path == m.apps.resolvingSymlinksInPath().path })
         }
-        #expect(b.library.shelves.filter { $0.source.name == "Apps" }.count == 2); #expect(b.library.parts.count == 102)
+        #expect(b.library.shelves.filter { $0.source.name == "Apps" }.count == 2)
+        #expect(Set(b.library.shelves.map(\.source.name)).isSuperset(of: ["X", "Xx", "Y", "Yy"])); #expect(b.library.parts.count == before + 24)
+    }
+
+    /// Whether or not this Mac knew it.
+    @Test func aFolderWithNothingButOneAppIsThatApp() async throws {
+        let mac = try PretendMac(), one = try PretendMac(apps: ["X"], sounds: 6), b = mac.bench(); await b.open()
+        b.take([one.apps], at: nil); #expect(await until(30) { b.scope?.name == "X" })
+        #expect(!b.library.shelves.contains { $0.source.name == "Apps" })
     }
 
     @Test func aStrangeGrooveNameCannotLeaveItsFolder() async throws {
@@ -1804,6 +1813,19 @@ extension Hands { @MainActor @Suite(.serialized) struct Updates {   // apps and 
         #expect(b.scope?.name == "Apps")
     }
 
+    /// The title, the line at the pointer and the peg itself ask one after the other, and have to be told the same key.
+    /// A dictionary's order depends on where it is in memory, so this asks often and keeps the memory moving.
+    @Test func anEmptyHoleHasOneAnswer() async throws {
+        let b = try PretendMac().bench(); await b.open(); var hold: [[Int]] = []
+        for _ in 0..<12 {
+            for l in 0..<5 {
+                #expect(Set((0..<2000).map { i in hold.append([Int](repeating: i, count: 5 + i % 40)); return b.partForLane(l) }).count == 1)
+            }
+            b.newGroove()
+        }
+        #expect(hold.count == 120_000)
+    }
+
     /// "mail" means Mail, however many mail sounds other apps have.
     @Test func anAppsWholeNameFindsThatAppFirst() async throws {
         let mac = try PretendMac(); try write(0.3, 440, mac.apps.appending(path: "Alpha.app/Contents/Resources/beta arrived.wav"))
@@ -1876,5 +1898,23 @@ extension Hands { @MainActor @Suite(.serialized) struct Updates {   // apps and 
         let o = mac.root.appending(path: "o.workorder"); try a.workOrder().encoded().write(to: o); try FileManager.default.removeItem(at: f)
         let other = try PretendMac(apps: ["Other"], sounds: 50), c = other.bench(); await c.open(); c.openWorkOrder(o); #expect(await until(30) { c.notice?.title == "o" }); #expect(await settled(c)); #expect(c.scope == nil); #expect(c.notice?.line.contains("replaced") == true)
         let was = c.kit.parts; c.newParts(); #expect(await until(30) { c.kit.parts != was }); #expect(await settled(c)); #expect(c.kit.parts.allSatisfy { $0!.path.contains("Other.app") })
+    }
+
+    /// An app dropped during the first search, and quit before it is through. The rest of the Mac is not new tomorrow.
+    @Test(arguments: ["control", "quit early"]) func quitDuringTheFirstSearch(how: String) async throws {
+        let mac = try PretendMac(sounds: 1500), early = mac.root.appending(path: "Early"), fm = FileManager.default
+        do {
+            let a = mac.bench(), t = Task { await a.open() }
+            #expect(await until(30) { a.library.phase == .looking })
+            a.take([mac.apps.appending(path: "Alpha.app")], at: nil); #expect(await until(90) { a.scope?.name == "Alpha" })
+            a.rememberNow()
+            if how == "control" { await t.value; try await quit(a) } else {
+                // What is on disk at this moment is what a quit leaves behind.
+                try await Task.sleep(for: .milliseconds(150)); try? fm.copyItem(at: mac.support, to: early)
+                await t.value; try await Task.sleep(for: .seconds(3)); try fm.removeItem(at: mac.support); try fm.moveItem(at: early, to: mac.support)
+            }
+        }
+        let b = mac.bench(); await b.open(); #expect(await settled(b))
+        #expect(b.library.newcomers.isEmpty, "\(b.library.newcomers.count) sounds offered as newly installed")
     }
 } }

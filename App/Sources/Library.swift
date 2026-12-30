@@ -334,7 +334,8 @@ import Workshop
     }
 
     private func save() {
-        guard let store else { return }
+        // Half of the first search is no library: tomorrow, all the rest would count as new.
+        guard let store, phase != .looking || FileManager.default.fileExists(atPath: store.path) else { return }
         let parts = parts, verdicts = verdicts, folders = folders
         Task.detached(priority: .utility) {
             let s = Snapshot(parts: parts, verdicts: verdicts, titles: Dictionary(parts.map { ($0.name, $0.title) }, uniquingKeysWith: { a, _ in a }), folders: folders)

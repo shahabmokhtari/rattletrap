@@ -267,7 +267,7 @@ private struct Whereabouts: View {
                 if let row = bench.pointedRow {
                     Text(bench.groove.isMuted(row) ? "Click to hear \(row.name.lowercased()) again" : "Click to mute \(row.name.lowercased())").font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
                 } else if let k = bench.pointed, bench.held == nil {
-                    Text(bench.isPointingAtRoom ? "Click for a peg that plays \(letters[k])" : "This peg plays \(letters[k]). Click to take it out.").font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
+                    Text(bench.isPointingAtRoom ? "Click for a peg that plays key \(letters[k])" : "This peg plays key \(letters[k]). Click to take it out.").font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)
                 } else if let scopeLine {
                     HStack(spacing: 10 * z) {
                         Text(scopeLine).font(.system(size: 14 * z)).foregroundStyle(Color.inkSoft)

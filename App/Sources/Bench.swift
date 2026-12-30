@@ -511,8 +511,11 @@ import Workshop
     func partForLane(_ lane: Int) -> Int {
         let family = Family(rawValue: lane)!
         if let k = lastByHand[lane] { return k }
-        let used = (0..<Groove.steps).compactMap { groove[family, $0]?.key }
-        return Dictionary(grouping: used, by: { $0 }).max { $0.value.count < $1.value.count }?.key ?? family.keyRange.lowerBound
+        // The first of the keys used most. Whoever asks twice has to hear the same.
+        var uses = [Int: Int]()
+        for s in 0..<Groove.steps { if let k = groove[family, s]?.key { uses[k, default: 0] += 1 } }
+        let most = uses.values.max() ?? 0
+        return family.keyRange.first { uses[$0] == most } ?? family.keyRange.lowerBound
     }
 
     /// A key typed into the grid counts as chosen, whether or not it could be heard.

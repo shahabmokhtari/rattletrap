@@ -73,7 +73,7 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
         float3 floorColor = dark ? float3(0.0085, 0.0135, 0.0118) : float3(0.150, 0.190, 0.172);
         float shade = smoothstep(edge, edge - 0.42, r + 0.24 * side);
         float3 c = floorColor * (0.34 + 0.66 * shade);
-        c = mix(c, c * 1.9 + 0.01, n.hover * (n.kind < 0.5 ? 0.35 : 0.8));
+        c = mix(c, c * 1.9 + 0.01, n.hover * (n.kind < 0.5 ? 0.15 : 0.8));
         o = mix(o, float4(c, 1), inside);
         if (n.kind < 0.5) {
             // Spindle, visible while the well is empty.
@@ -198,7 +198,7 @@ fragment float4 partFragment(PartOut in [[stage_in]], constant Uniforms &u [[buf
     screw *= 1 - 0.92 * smoothstep(0.022, 0.012, abs(q.x));
     screw = mix(float3(0.004), screw, smoothstep(bore - 0.010, bore - 0.028, r));
     c = mix(c, screw, smoothstep(aa, -aa, r - bore));
-    c += n.hover * 0.045;
+    c *= 1 + n.hover * 0.30;   // more light on the metal. Adding grey would make it look like glass.
     if (u.contrast > 0.5) c = mix(c, float3(dark ? 1.0 : 0.0), smoothstep(-0.05, -0.03, d) * 0.85);
     return mix(float4(0, 0, 0, shadow), float4(c, 1), a) * n.alpha;
 }
