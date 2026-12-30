@@ -1960,3 +1960,141 @@ extension Hands { @MainActor @Suite(.serialized) struct Updates {   // apps and 
         #expect(hold.count == 200)
     }
 } }
+
+/// What the screen says, compared with what is true, while people use it.
+extension Hands { @MainActor @Suite(.serialized) struct People {
+    @MainActor final class Rig {
+        let mac: PretendMac, b: Bench, w: NSWindow; var v: StageNSView!; var at: BenchLayout.Target?
+        init(open: Bool = true) async throws {
+            mac = try PretendMac(); b = mac.bench(); if open { await b.open() }
+            w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1180, height: 800), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+            w.contentViewController = NSHostingController(rootView: BenchView(bench: b)); w.setContentSize(NSSize(width: 1180, height: 800)); w.orderBack(nil)
+            func find(_ v: NSView) -> StageNSView? { (v as? StageNSView) ?? v.subviews.lazy.compactMap(find).first }
+            #expect(await until(20) { find(self.w.contentView!).map { $0.frame.width > 1000 } == true })
+            v = try #require(find(w.contentView!)); w.makeFirstResponder(v)
+            if open { #expect(await still()) }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        func close() { b.stop(); w.contentViewController = nil; w.orderOut(nil) }
+        func still() async -> Bool { let b = b; return await until(40) { b.pending == nil && (0..<keyCount).allSatisfy { b.sound($0) != nil && b.stage.parts[$0].landsAt.isFinite && b.stage.parts[$0].landsAt < b.stage.now } } }
+        func key(_ code: UInt16, _ mods: NSEvent.ModifierFlags = []) { NSApp.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: code)!) }
+        func e(_ t: NSEvent.EventType, _ g: BenchLayout.Target?) -> NSEvent {
+            var c = CGPoint(x: 5, y: 795)
+            if case .well(let k)? = g { c = v.plan.well(k) } else if case .hole(let l, let s)? = g { c = v.plan.hole(l, s) }
+            return NSEvent.mouseEvent(with: t, location: v.convert(NSPoint(x: c.x, y: c.y), to: nil), modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        func move(_ g: BenchLayout.Target?) { at = g; v.mouseMoved(with: e(.mouseMoved, g)) }
+        func click(_ g: BenchLayout.Target) { move(g); v.mouseDown(with: e(.leftMouseDown, g)); v.mouseUp(with: e(.leftMouseUp, g)) }
+        func drag(_ gs: [BenchLayout.Target]) { move(gs[0]); v.mouseDown(with: e(.leftMouseDown, gs[0])); for g in gs.dropFirst() { v.mouseDragged(with: e(.leftMouseDragged, g)); at = g }; v.mouseUp(with: e(.leftMouseUp, gs.last!)) }
+        var lit: Int? { b.pointed ?? (b.notice == nil && b.held == nil ? b.shown : nil) }
+        var says: String { "headline \(b.plate?.key ?? -1) byHand \(b.isShownByHand), lit \(lit ?? -1), line \(b.pointed ?? -1) room \(b.isPointingAtRoom), running \(b.isRunning), notice \(b.notice?.title ?? "-")" }
+        func wait(_ s: Double = 0.7) async { _ = await still(); try? await Task.sleep(for: .seconds(s)) }
+    }
+
+    /// Space, listen or move the mouse over the grid, Space.
+    @Test(arguments: ["listened", "moved", "control"]) func stopWithThePointerOnAHole(how: String) async throws {
+        let r = try await Rig(), b = r.b; defer { r.close() }
+        b.clearGroove(); for s in stride(from: 0, to: 32, by: 4) { b.setPeg(Peg(key: 3, velocity: 0.9), lane: 0, step: s) }
+        b.setPeg(Peg(key: 14, velocity: 0.9), lane: 1, step: 2)
+        r.key(0); await r.wait()   // A
+        if how != "moved" { r.move(.hole(lane: 1, step: 2)); try await Task.sleep(for: .seconds(0.5)); #expect(b.pointed == 14 && b.plate?.key == 14, "control \(r.says)") }
+        r.key(49); #expect(await until(5) { b.isRunning })
+        if how == "listened" { #expect(await until(25) { b.shown == 3 }, "the machine names nothing: \(r.says)") }
+        if how == "moved" { r.move(.hole(lane: 1, step: 2)); try await Task.sleep(for: .seconds(0.5)) }
+        r.key(49); #expect(!b.isRunning); await r.wait(1.5)
+        #expect(b.pointed == nil || b.pointed == b.plate?.key, "\(how): \(r.says)")
+        r.move(.hole(lane: 1, step: 3)); r.move(.hole(lane: 1, step: 2)); try await Task.sleep(for: .seconds(0.3))
+    }
+
+    /// The pointer rests on a hole, and something else should have the word.
+    @Test(arguments: ["strike", "swap", "keep", "new sounds", "app", "placed", "problem", "typed", "delete elsewhere", "record", "undo new sounds"]) func atRest(how: String) async throws {
+        let r = try await Rig(), b = r.b; defer { r.close() }
+        b.clearGroove(); b.setPeg(Peg(key: 14, velocity: 0.9), lane: 1, step: 2); b.setPeg(Peg(key: 5, velocity: 0.5), lane: 0, step: 0)
+        await r.wait(0.3); r.move(.hole(lane: 1, step: 2)); try await Task.sleep(for: .seconds(0.3)); #expect(b.pointed == 14 && b.plate?.key == 14, "control \(r.says)")
+        var want: Int? = 14
+        switch how {
+        case "strike": r.key(0); want = 20
+        case "swap": r.key(0, .shift); want = 20
+        case "keep": r.key(0, .option); want = 20
+        case "new sounds": let k = b.kit; r.key(36); #expect(await until(30) { b.kit != k }); #expect(b.pointed == nil)
+        case "app": b.take([r.mac.apps.appending(path: "Beta.app")], at: nil); #expect(await until(40) { b.scope?.name == "Beta" })
+        case "placed": b.held = b.library.parts.first { p in !b.kit.parts.contains(p) }; try await Task.sleep(for: .seconds(0.3)); r.key(1); want = 21
+        case "problem": let u = r.mac.root.appending(path: "no.wav"); try Data("x".utf8).write(to: u); b.take([u], at: nil); #expect(await until(10) { b.notice?.isProblem == true }); await r.wait(); #expect(b.notice?.isProblem == true, "gone")
+        case "typed": r.key(48); r.key(1); #expect(b.groove[.snaps, 0]?.key == 21); want = 21
+        case "delete elsewhere": r.key(48); r.key(51); #expect(b.groove[.tones, 0] == nil)
+        case "record": b.toggleRecording(); try await Task.sleep(for: .seconds(0.5)); r.key(0); want = 20; try await Task.sleep(for: .seconds(0.5)); r.key(53); #expect(!b.isRunning && !b.isRecording)
+        default: let k = b.kit; r.key(36); #expect(await until(30) { b.kit != k }); await r.wait(); b.performUndo(); #expect(b.kit == k)
+        }
+        await r.wait(1)
+        #expect(b.plate?.key == want && r.lit == want || b.notice != nil, "\(how) wanted \(want ?? -1): \(r.says)")
+        #expect(b.plate.map { b.kit.parts[$0.key] == $0.part } ?? true, "an old name")
+    }
+
+    /// The pointer is on the grid while the Mac is searched.
+    @Test func pointerThereAtLaunch() async throws {
+        let r = try await Rig(open: false), b = r.b; defer { r.close() }
+        r.move(.hole(lane: 1, step: 2)); await b.open(); await r.wait(1)
+        #expect(b.pointed == b.plate?.key, "\(r.says)")
+    }
+
+    /// The same peg typed again.
+    @Test func typedTwice() async throws {
+        let r = try await Rig(), b = r.b; defer { r.close() }
+        b.clearGroove(); r.key(48); r.key(0); r.key(1); await r.wait(0.3); #expect(b.shown == 21); r.key(123); r.key(123); r.key(0); await r.wait(0.3)
+        #expect(b.plate?.key == 20, "typed A over A: \(r.says)")
+    }
+
+    /// Three people, at random. After each step the screen has to be true.
+    @Test(arguments: ["mouse", "keys", "running"], 0..<3) func people(who: String, seed: Int) async throws {
+        let r = try await Rig(), b = r.b; defer { r.close() }
+        let menu = MainMenu.make(bench: b, notes: {})
+        let undo = try #require(menu.items.compactMap(\.submenu).flatMap(\.items).compactMap { $0 as? BlockItem }.first { $0.keyEquivalent == "z" })
+        var g = SeededRNG(UInt64(1900 + seed)); func n(_ k: Int) -> Int { Int(g.next() % UInt64(k)) }
+        var log: [String] = []
+        for _ in 0..<45 {
+            let was = b.state, run = b.isRunning; var name: String?, did = ""
+            func hole() -> BenchLayout.Target { .hole(lane: n(5), step: n(32)) }
+            switch (who, n(10)) {
+            case ("mouse", 0...2): let h = hole(); did = "click \(h)"; r.click(h)
+            case ("mouse", 3): let l = n(5), s = n(24); did = "drag \(l),\(s)"; r.drag((0..<6).map { .hole(lane: l, step: s + $0) })
+            case ("mouse", 4): let l = n(4), s = n(32); did = "drag down \(l),\(s)"; r.drag([.hole(lane: l, step: s), .hole(lane: l + 1, step: s)])
+            case ("mouse", 5): let k = n(40); did = "click well \(k)"; r.click(.well(k))
+            case ("mouse", 6): did = "new groove"; r.move(nil); b.newGroove(); name = "New Groove"
+            case ("mouse", 7): did = "undo in place"; b.performUndo()
+            case ("mouse", _): let h = hole(); did = "move \(h)"; r.move(h)
+            case ("keys", 0): did = "tab"; r.key(48)
+            case ("keys", 1...3): let c = KeyMap.codes[n(40)]; did = "key \(c)"; r.key(c)
+            case ("keys", 4): did = "arrow"; r.key([123, 124, 125, 126][n(4)])
+            case ("keys", 5): did = "return"; r.key(36); await r.wait(0.1)
+            case ("keys", 6): let k = n(40); did = "keep \(k)"; r.key(KeyMap.codes[k], .option); name = b.kit.kept.contains(k) ? "Keep Sound" : "Release Sound"
+            case ("keys", 7): did = "swap"; r.key(KeyMap.codes[n(40)], .shift); await r.wait(0.1); if b.state != was { name = "Swap Sound" }
+            case ("keys", 8): did = "escape"; r.key(53)
+            case ("keys", _): did = "undo"; b.performUndo()
+            case (_, 0): did = "space"; r.key(49)
+            case (_, 1): did = "record"; b.toggleRecording()
+            case (_, 2...3): did = "play"; r.key(KeyMap.codes[n(40)]); try await Task.sleep(for: .milliseconds(150))
+            case (_, 4): let h = hole(); did = "click \(h)"; r.click(h)
+            case (_, 5): let h = hole(); did = "move \(h)"; r.move(h)
+            case (_, 6): did = "mute"; let f = Family.allCases[n(5)], on = !b.groove.isMuted(f); b.toggleMute(f); name = "\(on ? "Mute" : "Unmute") \(f.name)"
+            case (_, 7): did = "escape"; r.key(53)
+            case (_, 8): did = "swap"; r.key(KeyMap.codes[n(40)], .shift); await r.wait(0.1)
+            default: did = "undo"; b.performUndo()
+            }
+            await r.wait(0.25); log.append(did)
+            var wrong: [String] = []
+            if let k = b.pointed, !b.isRunning, k != b.plate?.key { wrong.append("line and headline disagree") }
+            if let p = b.plate, b.kit.parts[p.key] != p.part { let late = await until(5) { b.plate.map { b.kit.parts[$0.key] == $0.part } ?? true }; if !late { wrong.append("old name for good") } }
+            if b.pointed != nil, case .hole(let l, let s)? = r.at {
+                let peg = b.stage.pegs[l][s]
+                if b.isPointingAtRoom != (peg == nil) || b.pointed != (peg?.key ?? b.partForLane(l)) { wrong.append("line is not true of \(l),\(s): peg \(peg?.key ?? -1), would be \(b.partForLane(l))") }
+            }
+            for l in 0..<5 { for s in 0..<Groove.steps where b.stage.pegs[l][s] != b.groove[Family(rawValue: l)!, s] { wrong.append("grid differs") } }
+            for k in 0..<keyCount where b.stage.parts[k].kept != b.kit.kept.contains(k) { wrong.append("clamp \(k)") }
+            let on = undo.validateMenuItem(undo)
+            if on != b.undo.canUndo { wrong.append("undo menu") }
+            if let name, undo.title != "Undo \(name)" { wrong.append("menu says \(undo.title), was \(name)") }
+            if name != nil, !b.isRunning { let now = b.state; b.performUndo(); if b.state != was { wrong.append("undo of \(name!) is not back") }; b.performRedo(); if b.state != now { wrong.append("redo") }; await r.wait(0.1) }
+            #expect(wrong.isEmpty, "after \(log.suffix(5)) (ran \(run)): \(Set(wrong).sorted()) \(r.says)")
+        }
+    }
+} }

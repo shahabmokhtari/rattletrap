@@ -476,3 +476,14 @@ First-time user: nothing blocking or annoying. Designer: nothing embarrassing, n
 | 260 | With the pointer at rest on a peg, taking that peg out (or an undo, or a new groove) changed the line at the pointer but not the headline: two keys on one screen (112, 166 and 258 again, by another way) | One place decides for both, whether the pointer moved, clicked or stayed | Tests |
 | 261 | The example in Help could be a thin sliver, which explains little | The tone most like what the text describes: loud at first, dying away all the way round | Seen, four launches |
 | 262 | Two folders with one name and as many sounds could change places in the catalogue | Their paths decide | Test |
+
+## Round 22
+
+Captures studied in both looks, nothing to fix. Hunter: one small bug and two contrived ones. Measured: 116.5 frames a second and 507 MB under abuse; shortcuts and the work
+order round trip pass.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 263 | After Stop, with the pointer at rest on a hole, the headline still spoke of another key than the line at the pointer: 260 by yet another way | The rule now lives in the model instead of the view: while the machine stands still the headline follows the pointer, whatever has changed | Random walks of three people: mouse, keyboard, and playing along |
+| 264 | After painting pegs with a drag, the line at the pointer described the hole where the drag began | It is asked again when the button comes up | Same walks |
+| 265 | Typing a key over the same peg moved on without a sound | It is heard like any other | Test |

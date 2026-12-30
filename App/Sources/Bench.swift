@@ -33,7 +33,7 @@ import Workshop
     let undo = UndoManager()
 
     private(set) var state = State()
-    private(set) var isRunning = false
+    private(set) var isRunning = false { didSet { followPointer() } }
     private(set) var isRecording = false
     /// The key whose part the nameplate describes.
     private(set) var shown: Int? { didSet { engrave() } }
@@ -71,7 +71,11 @@ import Workshop
     /// How much had been played when the last set of new sounds came in, while going back is still on the mind.
     private var newSetAt: Int?
     /// The key played by the peg under the pointer.
-    var pointed: Int?
+    var pointed: Int? { didSet { followPointer() } }
+    /// While the machine stands still the headline speaks of the same key as the pointer, whatever has changed: where it is, what is under it, or the machine.
+    private func followPointer() {
+        if !isRunning, let k = pointed, shown != k || !isShownByHand { show(k) }
+    }
     /// Whether a new peg would go under the pointer, which plays that key.
     var isPointingAtRoom = false
     /// The search field has the keyboard, so letters, space and return are only that.
@@ -500,7 +504,9 @@ import Workshop
     }
 
     func setPeg(_ peg: Peg?, lane: Int, step: Int) {
-        guard let family = Family(rawValue: lane), groove[family, step] != peg else { return }
+        guard let family = Family(rawValue: lane) else { return }
+        // The same peg typed once more changes nothing, but is heard like any other.
+        guard groove[family, step] != peg else { if let peg, !isRunning { strikeQuietly(peg.key) }; return }
         var next = state
         next.groove[family, step] = peg
         change(to: next, named: peg == nil ? "Remove Peg" : "Add Peg", style: .none)

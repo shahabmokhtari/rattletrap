@@ -232,7 +232,11 @@ final class StageNSView: MTKView {
     }
 
     override func mouseUp(with e: NSEvent) {
-        if painting != nil { bench.undo.endUndoGrouping() }
+        if painting != nil {
+            bench.undo.endUndoGrouping()
+            // The pointer is somewhere else after a drag, and nothing has said so yet.
+            bench.stage.hover = target(e); point(at: bench.stage.hover); bench.stage.invalidate()
+        }
         painting = nil; lastTouched = nil
     }
 
@@ -258,8 +262,6 @@ final class StageNSView: MTKView {
         var key: Int?, isRoom = false
         if case .hole(let l, let s)? = t { isRoom = bench.stage.pegs[l][s] == nil; key = bench.stage.pegs[l][s]?.key ?? bench.partForLane(l) }
         if bench.pointed != key { bench.pointed = key }
-        // The headline speaks of the same key, also when a click or an undo has changed what is under a pointer at rest.
-        if let key, !bench.isRunning, bench.shown != key || !bench.isShownByHand { bench.show(key) }
         if bench.isPointingAtRoom != isRoom { bench.isPointingAtRoom = isRoom }
         var row: Family?
         if case .lane(let l)? = t { row = Family(rawValue: l) }
