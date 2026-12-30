@@ -368,3 +368,19 @@ peaks at 661 MB while a catalogue from an older version is made anew, then level
 | 220 | Right after a launch, New Sounds said a renamed app had no sounds any more | The catalogue follows the app, as the bench does | Test |
 | 221 | The second "Try 12 new sounds" pushed off most of the first twelve | It goes for other keys while there are any | Test |
 | 222 | "Big Waterfall, sounds like an air horn": one second decided | The guess that holds for the whole sound comes first | Tried on sounds whose names say what they are |
+
+## Round 14
+
+First-time user: nothing blocking. Designer: nothing embarrassing. Bug hunt: no crash, hang or lost work; three small regressions of round 13.
+Measured: 114.0 frames a second under abuse, during the first half minute; 517 MB; idle 0.0% once everything has been heard; a swap in the very first
+second answers within half a second. A Release build from a fresh clone has no warnings.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 223 | "Hard Rain" was listed twice: one recording in two formats, a hundredth of a second apart | Lengths may differ by a few hundredths | Test, seen |
+| 224 | Search results moved while they were being read, as more sounds were listened to | What turns up late goes to the end | Test, seen |
+| 225 | A sound that two apps share was found by likeness in only one of them | Both copies are listened to | Test |
+| 226 | A new app that ships its sounds twice had some that were never offered | The copy that is offered is the one that is listened to | Test |
+| 227 | An app with ninety voices and fourteen sounds got one sound on 27 keys | What is left is dealt out again | Test |
+| 228 | Command-Z right after a swap or New Sounds took back the change before it | It takes back what was asked for last, even if that is still on its way | Test |
+| 229 | In the first half minute New Sounds took about a second, because its sounds were listened to first (since 218) | Sounds are listened to in random order, and once 300 are known the app chooses from those: 50 milliseconds from about four seconds after launch | Measured |

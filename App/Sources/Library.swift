@@ -107,7 +107,8 @@ import Workshop
         if !first {
             var before = Distinct()
             for p in parts { _ = before.insert(p) }
-            newcomers = Self.unique(found.filter { !before.has($0) })
+            // In the order of the shelves, so that of several copies the same one is offered as is listened to.
+            newcomers = Self.unique(found.filter { !before.has($0) }.sorted { $0.path < $1.path })
         }
         // Apps that were dropped in from somewhere else are still welcome, as long as they exist.
         let seen = Set(found.map(\.path)), rest = parts.filter { !seen.contains($0.path) }
@@ -164,6 +165,12 @@ import Workshop
         return quiet.isEmpty ? base : quiet
     }
 
+    /// The same, but only those that have been listened to as soon as there are plenty, so that nobody has to wait for it.
+    func handy(_ scope: Source?) -> [Part] {
+        let all = pool(scope), heard = all.filter { verdicts[$0.path] != nil }
+        return heard.count >= 300 ? heard : all
+    }
+
     /// Whether this is known to be somebody talking.
     func talks(_ p: Part) -> Bool { (verdicts[p.path]?.speech ?? 0) >= 0.6 }
 
@@ -208,7 +215,7 @@ import Workshop
             while !Task.isCancelled {
                 guard let self else { return }
                 // Everything the catalogue shows. Two apps can share a sound, and it is looked for in both.
-                let left = self.shelves.flatMap(\.parts).filter { self.verdicts[$0.path] == nil }, todo = Array(left.prefix(48))
+                let left = self.shelves.flatMap(\.parts).filter { self.verdicts[$0.path] == nil }, todo = Array(left.shuffled().prefix(48))   // a bit of every app, to have some of everything soon
                 self.unheard = left.count
                 if todo.isEmpty { break }
                 let v = await Self.classify(todo, width: 1, priority: .utility)   // one at a time and behind everything else, but not at the lowest priority: a busy Mac never gets round to that

@@ -537,8 +537,8 @@ import Workshop
         #expect(b.kit.parts == saved)
         b.newGroove(); let end = b.state
         b.newParts(); b.performUndo()
-        try await Task.sleep(for: .seconds(1)); #expect(b.undo.canRedo)
-        b.performRedo(); #expect(b.state == end)
+        // Command-Z takes back the new sounds, which have not come yet, and nothing else.
+        try await Task.sleep(for: .seconds(1)); #expect(b.state == end); #expect(b.undo.undoActionName == "New Groove")
     }
 
     @Test func theLastAppDroppedWins() async throws {
@@ -1439,5 +1439,36 @@ extension Hands { @MainActor @Suite(.serialized) struct Promises {   // what the
         }
         #expect(grew > 0, "control: something turned up late")
         for w in words { #expect(Set(shown[w]!) == Set(Catalogue.Finder().hits(w, in: b.library).map(\.path)), "\(w): some are missing") }
+    }
+
+    /// A new app that ships each of its sounds twice.
+    @Test func everyNewcomerIsOfferedInTheEnd() async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open(); a.rememberNow(); try await Task.sleep(for: .seconds(1))
+        try mac.install("Delta", sounds: 60, seed: 77)
+        let r = mac.apps.appending(path: "Delta.app/Contents/Resources"); try FileManager.default.copyItem(at: r, to: mac.apps.appending(path: "Delta.app/Contents/Extra"))
+        let b = mac.bench(); await b.open(); #expect(b.library.newcomers.count == 60)
+        #expect(await until(90) { b.newcomers.count == 60 }, "never offered: \(60 - b.newcomers.count)")
+    }
+
+    /// Ninety voices and fourteen sounds.
+    @Test func anAppThatTalksALot() async throws {
+        let mac = try PretendMac(), away = try PretendMac(apps: ["Chatty"], sounds: 14), b = mac.bench(); await b.open(); #expect(await settled(b))
+        let folder = away.apps.appending(path: "Chatty.app/Contents/Resources"); try talk(folder, Self.lines)
+        // Ninety names for eight recordings are ninety sounds to the app, and take no time to make.
+        for i in 8..<90 { try FileManager.default.copyItem(at: folder.appending(path: "talk\(i % 8).aiff"), to: folder.appending(path: "talk\(i).aiff")) }
+        b.take([away.apps.appending(path: "Chatty.app")], at: nil); #expect(await until(120) { b.scope?.name == "Chatty" })
+        let most = Dictionary(grouping: b.kit.parts.compactMap { $0?.path }, by: { $0 }).values.map(\.count).max() ?? 0
+        #expect(most <= 10, "\(most) keys got one sound"); #expect(voices(b) == 0)
+    }
+
+    /// Command-Z takes back what was asked for last, even while it is still on its way.
+    @Test func undoWhileItIsOnItsWay() async throws {
+        let mac = try PretendMac(sounds: 60), b = mac.bench(); await b.open(); #expect(await settled(b))
+        b.setTempo(133); b.toggleKept(3); let was = b.state
+        b.newParts(); #expect(b.state == was, "control"); b.performUndo(); try await Task.sleep(for: .seconds(2)); #expect(await settled(b)); #expect(b.state == was)
+        b.newParts(); #expect(await until(30) { b.kit != was.kit }); b.performUndo(); #expect(b.state == was); #expect(await settled(b))
+        for k in 10..<30 { b.swap(k); b.performUndo(); #expect(b.state == was, "swap \(k)") }
+        try await Task.sleep(for: .seconds(2)); #expect(await settled(b)); #expect(b.state == was)
+        b.performUndo(); #expect(b.kit.kept.isEmpty, "and after that, the change before it")
     }
 } }

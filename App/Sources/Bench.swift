@@ -212,16 +212,13 @@ import Workshop
 
     /// Builds a kit and throws out any part that turns out to be somebody talking.
     private func buildKit(scope: Source?, seed: UInt64, keeping old: Kit?) async -> Kit {
-        var kit = KitBuilder.build(from: library.pool(scope), seed: seed, keeping: old)
+        var kit = KitBuilder.build(from: library.handy(scope), seed: seed, keeping: old)
         func chosen() -> [Part] { (0..<keyCount).compactMap { kit.kept.contains($0) ? nil : kit.parts[$0] } }
-        // With few sounds everything has to be dealt out again.
-        for _ in 0..<12 where library.pool(scope).count < keyCount * 2 {
-            guard await library.mustChooseAgain(chosen(), scope: scope) else { return kit }
-            kit = KitBuilder.build(from: library.pool(scope), seed: seed, keeping: old)
-        }
-        // With many, only the voices make way. Each round finds at least one voice nobody knew, so there is an end to it.
+        // Each round finds at least one voice nobody knew, so there is an end to it.
         while await library.mustChooseAgain(chosen(), scope: scope) {
-            let pool = library.pool(scope)
+            let pool = library.handy(scope)
+            // With few sounds left everything has to be dealt out again. With many, only the voices make way.
+            guard pool.count >= keyCount * 2 else { kit = KitBuilder.build(from: pool, seed: seed, keeping: old); continue }
             for k in 0..<keyCount where !kit.kept.contains(k) {
                 guard let p = kit.parts[k], library.talks(p) else { continue }
                 kit.parts[k] = KitBuilder.nearest(to: p.features, family: .of(key: k), in: pool, avoiding: Set(kit.parts.compactMap { $0?.path }))
@@ -343,7 +340,7 @@ import Workshop
     func newParts() {
         guard isReady else { return }
         pointed = nil   // the last thing done has the word, not a pointer at rest
-        partsRequest = settled
+        partsRequest = settled; askedAt = .now
         // Somebody hammering Return gets one more set when this one is in, not a queue of them.
         guard !isBuilding else { wantsMore = true; return }
         isBuilding = true
@@ -376,7 +373,7 @@ import Workshop
                 Harness.log("new sounds after \(Int((AudioEngine.now - asked) * 1000)) ms")
                 #endif
             } while wantsMore
-            isBuilding = false
+            isBuilding = false; askedAt = nil
             stage.tighten()
         }
     }
@@ -409,19 +406,21 @@ import Workshop
         guard let p = another(for: key) else { sayThatIsAll(); return }
         if library.verdicts[p.path] != nil { mount(p, on: key, named: "Swap Sound", keep: false); return }
         // In the first minutes it may be a voice, so it is listened to first. That takes a moment, and the disc rises at once.
-        swapping.insert(key)
+        swapping.insert(key); askedAt = .now
         stage.loosen([key])
         let was = kit.parts[key], asked = settled, scope = scope
         Task {
             var p: Part? = p
             while let q = p, await library.mustChooseAgain([q], scope: scope) { p = another(for: key) }
-            swapping.remove(key)
+            swapping.remove(key); askedAt = nil
             guard let p, kit.parts[key] == was, settled == asked, self.scope == scope else { stage.tighten([key]); return }
             mount(p, on: key, named: "Swap Sound", keep: false)
         }
     }
-    private func another(for key: Int) -> Part? { KitBuilder.swap(key, in: kit, pool: library.pool(scope), seed: .random(in: 0 ... .max)) }
+    private func another(for key: Int) -> Part? { KitBuilder.swap(key, in: kit, pool: library.handy(scope), seed: .random(in: 0 ... .max)) }
     @ObservationIgnored private var swapping: Set<Int> = []
+    /// When New Sounds or a swap was asked for that has not come yet.
+    @ObservationIgnored private var askedAt: ContinuousClock.Instant?
     /// Newcomers that are on the bench already, so that the next ones do not push them off again.
     @ObservationIgnored private var tried: Set<String> = []
 
@@ -703,7 +702,12 @@ import Workshop
         if isNew { undo.endUndoGrouping() }
         undoVersion += 1
     }
-    func performUndo() { guard undo.canUndo, undo.groupingLevel == 0 else { return }; settled = ticket(); tempoBurst = 0; undo.undo(); undoVersion += 1 }
+    func performUndo() {
+        // What was asked for last may still be on its way. Then that is what is taken back, not the change before it.
+        if let t = askedAt, t > changedAt { askedAt = nil; settled = ticket(); return }
+        guard undo.canUndo, undo.groupingLevel == 0 else { return }
+        settled = ticket(); tempoBurst = 0; undo.undo(); undoVersion += 1
+    }
     func performRedo() { guard undo.canRedo, undo.groupingLevel == 0 else { return }; settled = ticket(); tempoBurst = 0; undo.redo(); undoVersion += 1 }
 
     private func apply(_ next: State, style: StageState.Arrival, then: (() -> Void)? = nil) {
