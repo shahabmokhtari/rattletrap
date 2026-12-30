@@ -17,10 +17,16 @@ import Workshop
     private(set) var passing: Part?
     /// Told about each sound shown in passing.
     @ObservationIgnored var onPass: ((Part) -> Void)?
+    /// Every sound once, under the app or folder it lives in.
     private(set) var parts: [Part] = []
+    /// What was dropped on the window and holds sounds that live in shelves of their own, like a folder of apps.
+    /// It is a shelf too, a second way to the same sounds.
+    @ObservationIgnored private var folders: [Source] = []
     /// Grows with every change to the shelves, so that a search knows when to start over.
     @ObservationIgnored private(set) var edition = 0
     private(set) var shelves: [Shelf] = []
+    /// Apps and folders where sounds live. A shelf that is only a second way to them does not count.
+    private(set) var places = 0
     private(set) var newcomers: [Part] = []
     /// Unique sounds.
     private(set) var count = 0
@@ -39,6 +45,7 @@ import Workshop
         /// Working out two thousand titles takes a second, so it is done once.
         var titles: [String: String]
         var rules: Int? = Title.rules
+        var folders: [Source]?
     }
 
     init(store: URL?) { self.store = store }
@@ -53,7 +60,7 @@ import Workshop
             return s
         }.value
         guard let s else { return false }
-        verdicts = s.verdicts
+        verdicts = s.verdicts; folders = s.folders ?? []
         adopt(s.parts)
         phase = .ready
         return true
@@ -129,12 +136,9 @@ import Workshop
     /// Adds the contents of one dropped app or folder. Returns its shelf, or nil if nothing in it makes a sound.
     func strip(_ url: URL) async -> Shelf? {
         let path = url.resolvingSymlinksInPath().path
-        // Whoever drops something again may have put more into it. A shelf can hold sounds from other places too, and those stay.
-        let inside = parts.filter { $0.path.hasPrefix(path + "/") }
-        let shelf = shelves.first { $0.source.path == path } ?? inside.first { $0.source.path == path }.flatMap { p in shelves.first { $0.source == p.source } }
-        let before = inside.filter { $0.source == shelf?.source }
-        let known = Dictionary(inside.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
-        let source = shelf?.source ?? Source(name: url.deletingPathExtension().lastPathComponent, path: path, isApp: url.pathExtension == "app")
+        let source = Source(name: url.deletingPathExtension().lastPathComponent, path: path, isApp: url.pathExtension == "app")
+        // Whoever drops something again may have put more into it, so it is looked through each time.
+        let known = Dictionary(parts.filter { $0.path.hasPrefix(path + "/") }.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         let found = await Task.detached(priority: .userInitiated) { () -> [Part] in
             let files = Prospector.list(path)
             return await withTaskGroup(of: [Part].self) { group in
@@ -142,8 +146,8 @@ import Workshop
                 for start in stride(from: 0, to: files.count, by: slice) {
                     group.addTask {
                         files[start..<min(files.count, start + slice)].compactMap { f in
-                            if var p = known[f.path], p.bytes == f.bytes { p.source = source; return p }
-                            return Analyzer.analyze(path: f.path).map { let p = Part(path: f.path, bytes: f.bytes, source: source, features: $0); _ = p.title; return p }
+                            if let p = known[f.path], p.bytes == f.bytes { return p }
+                            return Analyzer.analyze(path: f.path).map { let p = Part(path: f.path, bytes: f.bytes, source: known[f.path]?.source ?? source, features: $0); _ = p.title; return p }
                         }
                     }
                 }
@@ -151,13 +155,20 @@ import Workshop
             }
         }.value
         guard !found.isEmpty else { return nil }
-        let sorted = found.sorted { $0.path < $1.path }
-        if sorted == before.sorted(by: { $0.path < $1.path }), sorted.allSatisfy({ known[$0.path]?.bytes == $0.bytes }) { return shelf }
-        for p in sorted where known[p.path].map({ $0.bytes != p.bytes }) == true { verdicts[p.path] = nil }
-        adopt(parts.filter { $0.source != source || !$0.path.hasPrefix(path + "/") } + sorted)
-        save()
-        return shelves.first { $0.source == source }
+        let isNews = found.count != known.count || found.contains { known[$0.path]?.bytes != $0.bytes }
+        for p in found { if let old = known[p.path], old.bytes != p.bytes { verdicts[p.path] = nil } }
+        // Most of the time all of it lives in one shelf, which has nothing else. Otherwise it gets one of its own.
+        let homes = Set(found.map(\.source)), all = parts.filter { known[$0.path] == nil } + found
+        let home = homes.count == 1 ? homes.first : nil
+        let own = home.flatMap { h in h == source || all.count { $0.source == h } == found.count ? h : nil } ?? source
+        let isNew = homes != [own] && !folders.contains(own)
+        if isNew { folders.append(own) }
+        if isNews || isNew { adopt(all); save() }
+        return shelves.first { $0.source == own }
     }
+
+    /// Whether a sound is on that shelf.
+    func holds(_ source: Source, _ p: Part) -> Bool { p.source == source || folders.contains(source) && p.path.hasPrefix(source.path + "/") }
 
     /// Reads one loose sound file.
     func read(_ url: URL) async -> Part? {
@@ -214,6 +225,7 @@ import Workshop
             guard by[p.path] == nil else { continue }
             by[p.path] = p; verdicts[p.path] = verdicts[was]
         }
+        folders = folders.map { $0 == old ? new : $0 }
         adopt(Array(by.values))
     }
 
@@ -250,7 +262,8 @@ import Workshop
             while !Task.isCancelled {
                 guard let self else { return }
                 // Everything the catalogue shows. Two apps can share a sound, and it is looked for in both.
-                let left = self.shelves.flatMap(\.parts).filter { self.verdicts[$0.path] == nil }, todo = Self.next(48, of: left)
+                var seen = Set<String>()
+                let left = self.shelves.flatMap(\.parts).filter { self.verdicts[$0.path] == nil && seen.insert($0.path).inserted }, todo = Self.next(48, of: left)
                 self.unheard = left.count
                 if todo.isEmpty { break }
                 let v = await Self.classify(todo, width: 1, priority: .utility)   // one at a time and behind everything else, but not at the lowest priority: a busy Mac never gets round to that
@@ -288,11 +301,15 @@ import Workshop
     }
 
     private func adopt(_ found: [Part]) {
-        parts = found.sorted { $0.path < $1.path }
+        var seen = Set<String>()
+        parts = found.sorted { $0.path < $1.path }.filter { seen.insert($0.path).inserted }
         edition += 1
         count = Self.unique(parts).count
-        shelves = Dictionary(grouping: parts, by: \.source)
-            .map { Shelf(source: $0.key, parts: Self.unique($0.value).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) }
+        var by = Dictionary(grouping: parts, by: \.source)
+        places = by.count
+        folders = folders.filter { f in parts.contains { holds(f, $0) } }
+        for f in folders { by[f] = parts.filter { holds(f, $0) } }
+        shelves = by.map { Shelf(source: $0.key, parts: Self.unique($0.value).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) }
             .sorted { $0.parts.count != $1.parts.count ? $0.parts.count > $1.parts.count : $0.source.name < $1.source.name }
     }
 
@@ -315,9 +332,9 @@ import Workshop
 
     private func save() {
         guard let store else { return }
-        let parts = parts, verdicts = verdicts
+        let parts = parts, verdicts = verdicts, folders = folders
         Task.detached(priority: .utility) {
-            let s = Snapshot(parts: parts, verdicts: verdicts, titles: Dictionary(parts.map { ($0.name, $0.title) }, uniquingKeysWith: { a, _ in a }))
+            let s = Snapshot(parts: parts, verdicts: verdicts, titles: Dictionary(parts.map { ($0.name, $0.title) }, uniquingKeysWith: { a, _ in a }), folders: folders)
             try? FileManager.default.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
             if let d = try? JSONEncoder().encode(s) { try? d.write(to: store, options: .atomic) }
         }

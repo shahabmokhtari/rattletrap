@@ -58,5 +58,5 @@ Newest last.
     the menu names it. The change before it stays.
 31. **Listen first to what is scarce.** In the first half minute the app listens to a few sounds for every row before the
     rest, so that new sounds are both quick and new.
-32. **When polishing stops.** The brief asks for at least five rounds, and for going on until one is clean. Eighteen were run.
+32. **When polishing stops.** The brief asks for at least five rounds, and for going on until one is clean.
     A finding that needs two requests within a fraction of a second was still fixed when the fix was small.

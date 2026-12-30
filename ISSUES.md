@@ -429,10 +429,11 @@ under abuse, 428 MB; idle 0.1 percent, 179 MB; shortcuts and the work order roun
 
 ## Round 18
 
-First-time user: nothing blocking or annoying. Designer: nothing embarrassing and nothing real. Measured: 115.4 frames a second under abuse, 457 MB; shortcuts
+First-time user: nothing blocking or annoying. Designer: nothing embarrassing and nothing real. Hunter: nothing serious, two small bugs. Measured: 115.4 frames a second under abuse, 457 MB; shortcuts
 and the work order round trip pass; no crash.
 
 | # | Issue | Fix | Checked |
 |---|---|---|---|
 | 246 | While discs were exchanged some wells went dark for a moment. Two rounds had called it taste, but it was a fault: the shadow of a shrinking disc turned inside out | It cannot any more | Seen, frame by frame |
 | 247 | The header moved by a point or more when loading ended, and when Swap and Keep appeared | One baseline for all of it | Seen, at two sizes |
+| 248 | A dropped folder of apps stored their sounds a second time: found twice in a search, and gone from the folder after a relaunch | Each sound has one home, and a dropped folder is a second way to it, remembered between launches (instead of three patches) | Tests; seen |

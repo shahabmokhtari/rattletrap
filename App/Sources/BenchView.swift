@@ -173,7 +173,7 @@ struct Nameplate: View {
         if let only = bench.scope, let n = lib.shelves.first(where: { $0.source == only })?.parts.count {
             return Words(title: "Press any key", line: n == 1 ? "One sound from \(only.name), under every key." : n < keyCount ? "\(n) sounds from \(only.name), spread over forty keys." : "Forty of the \(n.formatted()) sounds inside \(only.name) are under your fingers.", icon: only)
         }
-        let places = lib.shelves.count == 1 ? "one place" : "\(lib.shelves.count) places"
+        let places = lib.places == 1 ? "one place" : "\(lib.places) places"
         if lib.count < keyCount {
             return Words(title: "Press any key", line: "\(lib.count == 1 ? "One sound was" : "\(lib.count) sounds were") hiding in \(places), so every key has a relative of \(lib.count == 1 ? "it" : "one").")
         }
@@ -287,7 +287,7 @@ private struct Whereabouts: View {
     /// Kept sounds from elsewhere stay on the bench, and the label must not deny it.
     private var scopeLine: String? {
         guard let s = bench.scope else { return nil }
-        let others = (0..<keyCount).filter { k in bench.kit.parts[k].map { $0.source != s } ?? false }, areKept = others.allSatisfy(bench.kit.kept.contains)
+        let others = (0..<keyCount).filter { k in bench.kit.parts[k].map { !bench.library.holds(s, $0) } ?? false }, areKept = others.allSatisfy(bench.kit.kept.contains)
         return others.isEmpty ? "Only \(s.name)" : "\(s.name) and \(others.count) \(areKept ? "kept" : others.count == 1 ? "other" : "others")"
     }
     private var newcomerLine: String? {

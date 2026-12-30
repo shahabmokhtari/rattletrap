@@ -1773,4 +1773,50 @@ extension Hands { @MainActor @Suite(.serialized) struct Updates {   // apps and 
         b.tryNewcomers(); #expect(await settled(b))
         #expect(offer.allSatisfy { !there.contains($0.path) }, "offers as new what is on the bench"); #expect(doubles().isEmpty, "one sound on two keys: \(doubles())")
     }
+
+    private func different(_ b: Bench) -> Int { Set(b.kit.parts.map { $0!.path }).count }
+    private func again(_ b: Bench) async { let was = b.kit.parts; b.newParts(); _ = await until(30) { b.kit.parts != was && b.pending == nil }; _ = await settled(b) }
+
+    /// A folder of known apps is a second way to their sounds, and still is the next day.
+    @Test func makerNextDay() async throws {
+        let mac = try PretendMac(apps: ["Alpha"], sounds: 30), f = mac.apps.appending(path: "Maker")
+        for i in 0..<2 { try write(0.3, 300 + Double(i) * 200, f.appending(path: "loose\(i).wav")) }
+        for i in 0..<20 { try write(0.3, 200 + Double(i) * 53, f.appending(path: "Synth.app/Contents/Resources/syn\(i).wav")) }
+        let a = mac.bench(); await a.open(); #expect(await settled(a))
+        a.take([f], at: nil); #expect(await until(60) { a.scope?.name == "Maker" }); #expect(await settled(a))
+        await again(a); let before = different(a); #expect(before > 10, "control")
+        #expect(await until(90) { !a.library.isListening }); a.rememberNow(); try await Task.sleep(for: .seconds(2))
+        let b = mac.bench(); await b.open(); #expect(await settled(b))
+       
+        await again(b);
+        func n(_ s: String) -> Int { b.library.shelves.first { $0.source.name == s }?.parts.count ?? 0 }
+        #expect(b.scope?.name == "Maker"); #expect(n("Maker") == 22); #expect(n("Synth") == 20, "the app keeps its own shelf"); #expect(b.library.places == 3)
+        #expect(Set(b.library.parts.map(\.path)).count == b.library.parts.count, "every sound once")
+        for q in ["maker", "synth"] { let h = Catalogue.Finder().hits(q, in: b.library); #expect(h.count >= 20); #expect(Set(h.map(\.path)).count == h.count) }
+        #expect(different(b) == before, "after a relaunch New Sounds plays \(different(b)) sounds, was \(before)")
+    }
+
+    @Test func folderOfAppsNextDay() async throws {
+        let mac = try PretendMac(); let a = mac.bench(); await a.open(); #expect(await settled(a))
+        a.take([mac.apps], at: nil); #expect(await until(60) { a.scope?.name == "Apps" }); #expect(await settled(a))
+        #expect(await until(90) { !a.library.isListening }); a.rememberNow(); try await Task.sleep(for: .seconds(2))
+        let b = mac.bench(); await b.open(); #expect(await settled(b))
+        #expect(b.scope?.name == "Apps")
+    }
+
+    @Test func searchAfterAFolder() async throws {
+        let mac = try PretendMac(); let a = mac.bench(); await a.open(); #expect(await settled(a))
+        func doubles() -> (Int, Int) { let h = Catalogue.Finder().hits("alpha", in: a.library); return (h.count, Set(h.map(\.path)).count) }
+        let c = doubles(); #expect(c.0 == c.1, "control")
+        a.take([mac.apps], at: nil); #expect(await until(60) { a.scope?.name == "Apps" }); #expect(await settled(a))
+        let d = doubles(); #expect(d.0 == d.1, "\(d.0) rows for \(d.1) sounds")
+    }
+
+    @Test func undoToAnAppAfterItsFolder() async throws {
+        let mac = try PretendMac(); let a = mac.bench(); await a.open(); #expect(await settled(a))
+        a.take([mac.apps.appending(path: "Alpha.app")], at: nil); #expect(await until(60) { a.scope?.name == "Alpha" }); #expect(await settled(a)); let was = a.state
+        a.take([mac.apps], at: nil); #expect(await until(60) { a.scope?.name == "Apps" }); #expect(await settled(a))
+        a.performUndo(); #expect(a.state == was); #expect(await settled(a)); await again(a)
+        #expect(a.scope?.name == "Alpha"); #expect(a.kit.parts.allSatisfy { $0!.path.contains("Alpha.app") }); #expect(a.notice?.isProblem != true)
+    }
 } }

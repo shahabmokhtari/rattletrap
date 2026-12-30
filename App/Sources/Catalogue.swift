@@ -26,9 +26,11 @@ struct Catalogue: View {
             let words = query.lowercased().split(separator: " ").map(String.init), verdicts = library.verdicts, shelves = library.shelves
             guard !words.isEmpty else { return [] }
             if edition != library.edition {
+                // A sound in a dropped folder can be on two shelves. It is one row, found by either name.
+                var apps: [String: String] = [:], seen = Set<String>()
+                for s in shelves { let app = " " + s.source.name.lowercased(); for p in s.parts { apps[p.path, default: ""] += app } }
                 lines = shelves.flatMap { s in
-                    let app = s.source.name.lowercased()
-                    return s.parts.map { p in let n = "\(p.title) \(p.name)".lowercased(); return Line(part: p, name: n, all: n + " " + app) }
+                    s.parts.filter { seen.insert($0.path).inserted }.map { p in let n = "\(p.title) \(p.name)".lowercased(); return Line(part: p, name: n, all: n + apps[p.path]!) }
                 }
                 edition = library.edition; heard = -1
             }
