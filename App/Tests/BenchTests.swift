@@ -511,7 +511,7 @@ import Workshop
         let x = mac.root.appending(path: "x.workorder"), y = mac.root.appending(path: "y.workorder")
         b.save(to: x); b.newGroove(); b.save(to: y)
         b.take([x, y], at: nil)
-        #expect(await until { b.notice?.text.contains("Only one work order") == true })
+        #expect(await until { b.notice?.text.contains("Only this one") == true })
     }
 
     @Test func onlyCopiesCarryPunchMarks() async throws {
@@ -690,5 +690,175 @@ import Workshop
         #expect(!d.isShown)
         #expect(w.contentMinSize.width == 820, "min \(w.contentMinSize.width) frame \(w.frame.width)")
         w.identifier = nil
+    }
+}
+
+/// What happens when requests overlap. Most of these were found by a bug hunt; the last one keeps looking.
+@MainActor @Suite(.serialized) struct Overlaps {
+    private func wav(_ f: URL, tone: Float, n: Int = 9000) throws -> URL {
+        try FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Exporter.write(left: (0..<n).map { sin(Float($0) * tone) }, right: .init(repeating: 0, count: n), to: f)
+        return f
+    }
+    private func fresh(_ mac: PretendMac, _ support: String) -> Bench {
+        let a = mac.apps.path
+        let b = Bench(support: mac.root.appending(path: support), roots: { ((try? FileManager.default.contentsOfDirectory(atPath: a)) ?? []).map { a + "/" + $0 } })
+        b.audio.volume = 0
+        return b
+    }
+
+    private func healthy(_ b: Bench, _ what: String) {
+        #expect(b.kit.parts.allSatisfy { $0 != nil }, "\(what): empty key")
+        #expect((0..<keyCount).allSatisfy { b.sound($0) != nil }, "\(what): silent key")
+        #expect((0..<keyCount).allSatisfy { b.stage.parts[$0].landsAt.isFinite && b.stage.parts[$0].hasCam && b.stage.parts[$0].looseAt == nil }, "\(what): disc in the air")
+        for f in Family.allCases { for s in 0..<Groove.steps where b.stage.pegs[f.rawValue][s] != b.groove[f, s] { Issue.record("\(what): peg differs") } }
+        #expect((0..<keyCount).allSatisfy { b.stage.parts[$0].kept == b.kit.kept.contains($0) }, "\(what): kept differs")
+        #expect((0..<keyCount).allSatisfy { b.stage.cams[$0].marks == b.sound($0)?.cam.marks }, "\(what): marks differ")
+        if let p = b.plate { #expect(b.kit.parts[p.key] == p.part, "\(what): headline names another sound") }
+    }
+
+    // An app dropped AFTER a work order, both during the first search: the app was the last thing asked for.
+    @Test func anAppAfterAWaitingOrderWins() async throws {
+        let mac = try PretendMac(sounds: 200), a = mac.bench(); await a.open()
+        let file = mac.root.appending(path: "o.workorder"); a.save(to: file)
+        let away = try PretendMac(apps: ["Mine"], sounds: 12), b = fresh(mac, "S2")
+        let opening = Task { await b.open() }
+        try await Task.sleep(for: .milliseconds(20))
+        try #require(b.library.phase == .looking, "probe too late")
+        b.take([file], at: nil); b.take([away.apps.appending(path: "Mine.app")], at: nil)
+        await opening.value
+        try await Task.sleep(for: .seconds(2))
+        #expect(b.scope?.name == "Mine", "scope \(b.scope?.name ?? "nil"), groove is the order's: \(b.groove == a.groove)")
+    }
+
+    // A friend's order, opened during the first search on a bench that a dropped app has already filled.
+    @Test(arguments: [false, true]) func aFriendsOrderWaitsForTheWholeSearch(appFirst: Bool) async throws {
+        let theirs = try PretendMac(apps: ["Other"], sounds: 60), a = theirs.bench(); await a.open()
+        let file = theirs.root.appending(path: "o.workorder"); a.save(to: file)
+        for p in a.library.parts { try FileManager.default.removeItem(atPath: p.path) }
+        let mac = try PretendMac(sounds: 500), away = try PretendMac(apps: ["Mine"], sounds: 3), b = mac.bench()
+        let opening = Task { await b.open() }
+        #expect(await until { b.library.phase == .looking })
+        if appFirst { b.take([away.apps.appending(path: "Mine.app")], at: nil); #expect(await until(20) { b.isReady }) }
+        try #require(b.library.phase == .looking, "probe too late")
+        b.take([file], at: nil)
+        await opening.value
+        #expect(await until { b.groove == a.groove }); try await Task.sleep(for: .seconds(1))
+        let different = Set(b.kit.parts.compactMap { $0?.path }).count
+        #expect(different > 20)
+    }
+
+    // Two files with one name and one length in two folders at home.
+    @Test func twoLooseSoundsWithOneName() async throws {
+        let mac = try PretendMac(), a = mac.bench(); await a.open()
+        let home = mac.root.resolvingSymlinksInPath().path
+        setenv("CFFIXED_USER_HOME", home, 1); defer { unsetenv("CFFIXED_USER_HOME") }
+        try #require(NSHomeDirectory() == home)
+        let x = try wav(mac.root.appending(path: "KitA/kick.wav"), tone: 0.02), y = try wav(mac.root.appending(path: "KitB/kick.wav"), tone: 0.3)
+        a.take([x], at: 17); #expect(await until { a.kit.parts[17]?.path.hasSuffix("KitA/kick.wav") == true })
+        a.take([y], at: 31); #expect(await until { a.kit.parts[31]?.path.hasSuffix("KitB/kick.wav") == true })
+        try await Task.sleep(for: .milliseconds(400))
+        try #require(a.kit.parts[17]!.bytes == a.kit.parts[31]!.bytes)
+        let file = mac.root.appending(path: "own.workorder"), saved = a.kit.parts.map { $0?.path }
+        a.save(to: file)
+        a.openWorkOrder(file); try await Task.sleep(for: .seconds(1))
+        let now = a.kit.parts.map { $0?.path }
+        #expect(now[17] == saved[17], "17 now \(now[17] ?? "")"); #expect(now[31] == saved[31], "31 now \(now[31] ?? "")")
+    }
+
+    @Test func badFilesDoNotUseUpKeys() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        let bad = try (0..<3).map { i in let u = mac.root.appending(path: "bad\(i).wav"); try Data("x".utf8).write(to: u); return u }
+        let good = try (0..<41).map { try wav(mac.root.appending(path: "l\($0).wav"), tone: 0.02 + 0.01 * Float($0)) }
+        b.take(bad + good, at: nil)
+        #expect(await until(10) { b.notice?.text.contains("of 44") == true })
+        let free = keyCount - b.kit.kept.count
+        #expect(free == 0 || b.notice?.text.contains("no free key") != true, "\(free) keys free, yet: \(b.notice?.text ?? "")")
+    }
+
+    @Test func anOrderDroppedWithASound() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open()
+        let x = mac.root.appending(path: "x.workorder"); b.save(to: x); b.newGroove()
+        b.take([x, try wav(mac.root.appending(path: "l.wav"), tone: 0.1)], at: nil)
+        #expect(await until { b.notice?.text.contains("sounds were on this Mac") == true })
+        #expect(b.notice?.text.contains("Only one work order") != true, "\(b.notice?.text ?? "")")
+    }
+
+    // Swapping or placing while recording is not playing.
+    @Test func placingWhileRecordingWritesNoPeg() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open(); b.clearGroove()
+        b.toggleRecording()
+        try #require(b.isRunning, "no output device")
+        try await Task.sleep(for: .milliseconds(200))
+        b.swap(5); try await Task.sleep(for: .milliseconds(700))
+        #expect(b.groove.isEmpty, "Swap wrote \(b.groove.lanes.joined().compactMap { $0 }.count) peg(s); undo says \(b.undo.undoActionName)")
+        b.take([try wav(mac.root.appending(path: "l.wav"), tone: 0.1)], at: 12); try await Task.sleep(for: .milliseconds(900))
+        #expect((0..<Groove.steps).allSatisfy { b.groove[.ticks, $0] == nil }, "drop wrote a peg")
+        b.stop()
+    }
+
+    // Anything at all, in pools of every size, then all the way back and forth.
+    @Test(arguments: [1, 12, 60]) func anythingInAnyOrder(sounds: Int) async throws {
+        let mac = try PretendMac(apps: sounds == 60 ? ["Alpha", "Beta"] : ["Few"], sounds: sounds), b = mac.bench(); await b.open()
+        let away = try PretendMac(apps: ["Mine"], sounds: 12)
+        let order = mac.root.appending(path: "o.workorder"); b.save(to: order)
+        let stray = try wav(mac.root.appending(path: "stray.wav"), tone: 0.09)
+        for seed in 0..<2 {
+            var r = SeededRNG(UInt64(sounds * 100 + seed))
+            var said: [String] = []
+            func n(_ k: Int) -> Int { Int(r.next() % UInt64(k)) }
+            for _ in 0..<60 {
+                let k = n(keyCount), what = n(17); said.append("\(what)")
+                switch what {
+                case 0, 1: b.newParts()
+                case 2: b.swap(k)
+                case 3: b.toggleKept(k)
+                case 4: b.strike(k)
+                case 5, 6: b.performUndo()
+                case 7: b.performRedo()
+                case 8: b.newGroove()
+                case 9: let l = Family.of(key: k).rawValue; b.setPeg(Peg(key: b.partForLane(l), velocity: 0.9), lane: l, step: n(32))
+                case 10: b.openWorkOrder(order)
+                case 11: b.take([stray], at: k)
+                case 12: b.use(only: b.scope == nil ? b.library.shelves[n(b.library.shelves.count)].source : nil)
+                case 13: b.take([away.apps.appending(path: "Mine.app")], at: nil)
+                case 14: b.toggleMute(Family(rawValue: n(5))!)
+                case 15: b.toggleRecording()
+                default: b.setTempo(Double(90 + n(60)))
+                }
+                if n(3) == 0 { try await Task.sleep(for: .milliseconds(n(60))) }
+            }
+            b.stop(); if b.isRecording { b.toggleRecording(); b.stop() }
+            try await Task.sleep(for: .seconds(2.5))
+            healthy(b, "pool \(sounds) seed \(seed)")
+            let end = b.state; var steps = 0
+            while b.undo.canUndo { b.performUndo(); steps += 1 }
+            try await Task.sleep(for: .seconds(1)); healthy(b, "undone \(sounds) seed \(seed)")
+            for _ in 0..<steps { b.performRedo() }
+            #expect(b.state == end, "redo does not lead back, pool \(sounds) seed \(seed)")
+            try await Task.sleep(for: .seconds(1)); healthy(b, "redone \(sounds) seed \(seed)")
+        }
+        b.rememberNow(); let c = mac.bench(); try await Task.sleep(for: .milliseconds(600)); await c.open()
+        #expect(c.state == b.state, "restart changed the bench"); healthy(c, "restart \(sounds)")
+    }
+
+    @Test func pointingFollowsUndo() async throws {
+        let mac = try PretendMac(), b = mac.bench(); await b.open(); b.clearGroove()
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 800), styleMask: [.titled], backing: .buffered, defer: true); w.isReleasedWhenClosed = false
+        let v = StageNSView(bench: b); v.frame = NSRect(x: 0, y: 0, width: 1180, height: 800); w.contentView = v
+        v.setFrameSize(NSSize(width: 1180, height: 800))
+        let c = v.plan.hole(0, 4), at = v.convert(NSPoint(x: c.x, y: c.y), to: nil)
+        func e(_ t: NSEvent.EventType) -> NSEvent { NSEvent.mouseEvent(with: t, location: at, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+        v.mouseMoved(with: e(.mouseMoved))
+        #expect(b.isPointingAtRoom && b.pointed != nil, "control: empty hole")
+        v.mouseDown(with: e(.leftMouseDown)); v.mouseUp(with: e(.leftMouseUp))
+        #expect(!b.isPointingAtRoom && b.stage.pegs[0][4] != nil, "control: peg placed")
+        v.mouseDown(with: e(.leftMouseDown)); v.mouseUp(with: e(.leftMouseUp))
+        #expect(b.isPointingAtRoom && b.stage.pegs[0][4] == nil, "control: peg taken away")
+        b.performUndo()
+        #expect(b.stage.pegs[0][4] != nil, "control: peg is back")
+        v.pointAgain()   // the window does this whenever something is undone
+        #expect(!b.isPointingAtRoom, "says 'Click for a peg' over a peg that a click would take away")
+        w.contentView = nil
     }
 }

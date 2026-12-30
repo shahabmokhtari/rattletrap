@@ -69,10 +69,11 @@ public struct WorkOrder: Codable, Sendable, Equatable {
         guard !pool.isEmpty else { throw Failure.empty }
         var kit = Kit(), matched = 0, replaced = 0, used = Set<String>()
         let byPath = Dictionary(pool.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
-        let byFile = Dictionary(pool.map { ("\($0.fileName)|\($0.bytes)", $0) }, uniquingKeysWith: { a, _ in a })
+        let byFile = Dictionary(grouping: pool) { "\($0.fileName)|\($0.bytes)" }
         for (key, spec) in parts.enumerated() {
             guard let spec else { continue }
-            if let p = byPath[spec.path] ?? byFile["\(spec.file)|\(spec.bytes)"] {
+            // Two folders can each hold a "kick.wav" of one size. What it sounds like settles it.
+            if let p = byPath[spec.path] ?? byFile["\(spec.file)|\(spec.bytes)"]?.min(by: { $0.features.distance(to: spec.features) < $1.features.distance(to: spec.features) }) {
                 kit.parts[key] = p; used.insert(p.path); matched += 1
                 if let c = spec.copy, (1..<Family.of(key: key).keyRange.count).contains(c) { kit.settled = (kit.settled ?? [:]).merging([key: .init(path: p.path, copy: c)]) { $1 } }
             }

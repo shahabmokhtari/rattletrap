@@ -261,3 +261,26 @@ new grooves, 0.0% CPU at rest. A work order saved, buried and reopened gives the
 | 165 | Only Help said what a new peg plays | Pointing at an empty hole says "Click for a peg that plays 3" | Seen |
 
 Not changed: "1 Beacon" is the name Apple gave the file.
+
+## Round 9
+
+A full round again. Measured: 119.4 frames a second under abuse; memory levels off at 486, 499, 496, 503 MB over 400 New Sounds;
+new sounds arrive 0.2 s after Return, even with the Mac under heavy load from other work.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 166 | Pointing at an empty hole lit one key while the headline described another (own finding) | The headline follows | Seen |
+| 167 | A disc changed shape when it was placed, and nothing said why (I had removed the explanation in 143) | "Where it is trimmed to suit the row" is back, and the line about whole sounds is not shown beside it | Seen |
+| 168 | One sound was "like an aircraft" on the bench and "like water" in the list | "Like an aircraft or water" | Seen |
+| 169 | Pointing at a peg explained nothing | "This peg plays W. Click to take it out." | Seen |
+| 170 | Help said punch marks count all copies; they count within a row. Command-F, Command-Z and what Escape puts back were missing | Said, and added | Seen |
+| 171 | A faint strip of the next row at the end of the catalogue | The fade ends sooner | Seen |
+| 172 | During the first search, a work order opened after an app was still rebuilt from that app alone; one opened before an app beat it | It waits for the whole search and keeps its place in the order. If something newer won, it says so | Tests |
+| 173 | Two dropped sounds with one name and size in two home folders became one | Every place is remembered, and the likeness decides | Test |
+| 174 | Swapping or placing a sound while recording wrote a peg nobody had played | Being heard is not being played | Test |
+| 175 | "No free key" although some were, when the first files dropped could not be read | It reads on until the keys are full | Test |
+| 176 | A work order dropped together with a sound claimed that only one work order can be open | "Only this one was opened" | Test |
+| 177 | After an undo the line about the peg under a resting pointer was out of date | It is looked at again | Test |
+| 178 | A sound that landed late wiped a newer message (own finding, from a failing test) | Only playing by hand does | Test |
+
+The hunter's random sequences of 60 actions (sounds, undo, orders, drops, recording) are now part of the tests.

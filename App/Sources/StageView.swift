@@ -253,6 +253,8 @@ final class StageNSView: MTKView {
         bench.stage.busy(until: bench.stage.now + 0.05)
         bench.stage.invalidate()
     }
+    func pointAgain() { if bench.pointed != nil { point(at: bench.stage.hover) } }
+
     /// Five to ten keys share a lane, so a peg shows which of them it plays, and an empty hole which one it would.
     private func point(at t: BenchLayout.Target?) {
         var key: Int?, isRoom = false
@@ -398,5 +400,7 @@ struct Stage: NSViewRepresentable {
         // Closing the catalogue hands the keyboard back to the machine.
         if v.isBesideCatalogue, !isBesideCatalogue { DispatchQueue.main.async { v.window?.makeFirstResponder(v) } }
         v.isBesideCatalogue = isBesideCatalogue
+        // An undo can change what is under a pointer that has not moved.
+        if bench.pointed != nil { DispatchQueue.main.async { v.pointAgain() } }
     }
 }

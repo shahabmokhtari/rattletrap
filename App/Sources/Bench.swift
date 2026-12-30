@@ -14,7 +14,7 @@ import Workshop
     private struct Saved: Codable {
         var kit: Kit, groove: Groove, scope: Source?
         var practice: Int?
-        var loose: [String: String]?
+        var strays: [String: [String]]?
     }
 
     /// Something the machine has to say. It takes over the nameplate until it has been read.
@@ -99,7 +99,7 @@ import Workshop
     @ObservationIgnored private var wantsMore = false
     /// Where dropped sounds that are in no catalogue were. A work order leaves out the way to anything in the home folder,
     /// because it names the person, so this Mac remembers it instead.
-    @ObservationIgnored private var loose: [String: String] = [:]
+    @ObservationIgnored private var strays: [String: [String]] = [:]
     private static func label(_ file: String, _ bytes: Int) -> String { "\(file)|\(bytes)" }
     /// The key last hit in each row by a person. What the groove or the opening flourish plays does not count.
     @ObservationIgnored private var lastByHand = [Int?](repeating: nil, count: 5)
@@ -229,15 +229,16 @@ import Workshop
 
     // MARK: Playing
 
-    func strike(_ key: Int, velocity: Float = 1) {
+    func strike(_ key: Int, velocity: Float = 1, isPlayed: Bool = true) {
         guard kit.parts.indices.contains(key), kit.parts[key] != nil else { return }
         audio.wake()
-        audio.mixer.strike(key, velocity: velocity, record: isRecording && isRunning)
+        audio.mixer.strike(key, velocity: velocity, record: isPlayed && isRecording && isRunning)
         lastHand = AudioEngine.now
         lastByHand[Family.of(key: key).rawValue] = key
         shown = key; isShownByHand = true; pointed = nil
         engrave(landed: sound(key) != nil)
-        if notice?.isProblem == false { say(nil, for: nil) }
+        // A sound that is only being shown may come late, and must not wipe what has been said since.
+        if isPlayed, notice?.isProblem == false { say(nil, for: nil) }
         if !hasPlayed { hasPlayed = true }
         practice += 1
         keepTime()
@@ -372,7 +373,8 @@ import Workshop
         // Whoever puts a sound somewhere by hand wants it there.
         if keep { next.kit.kept.insert(key) }
         next.kit.put(part, on: key)
-        change(to: next, named: named, style: .swap) { [weak self] in self?.strike(key) }
+        if notice?.isProblem == false { say(nil, for: nil) }
+        change(to: next, named: named, style: .swap) { [weak self] in self?.strike(key, isPlayed: false) }   // to be heard, not recorded
     }
 
     func toggleKept(_ key: Int) {
@@ -490,8 +492,9 @@ import Workshop
         if isOpening, !isReady { waiting.append { [weak self] in self?.take(urls, at: key) }; return }
         Task {
             var read: [Part] = []
-            for u in urls.prefix(keyCount) { if let p = await library.read(u) { read.append(p) } }
-            let unread = min(urls.count, keyCount) - read.count
+            var unread = 0
+            let room = max(1, keyCount - kit.kept.count + (key.map { kit.kept.contains($0) ? 1 : 0 } ?? 0))
+            for u in urls where read.count < room { if let p = await library.read(u) { read.append(p) } else { unread += 1 } }
             guard let first = read.first else {
                 say(.problem(url.lastPathComponent, "This is not a sound this Mac can read."), for: 6); return
             }
@@ -500,14 +503,17 @@ import Workshop
                 let best = free.sorted().max { p.features.fitness(for: .of(key: $0)) < p.features.fitness(for: .of(key: $1)) }
                 guard let k = placed.isEmpty ? key ?? best : best else { break }
                 next.kit.kept.insert(k); next.kit.put(p, on: k); free.remove(k); placed.append(k)
-                if !library.parts.contains(where: { $0.path == p.path }) { loose[Self.label(p.fileName, p.bytes)] = p.path }
+                if !library.parts.contains(where: { $0.path == p.path }) {
+                    let label = Self.label(p.fileName, p.bytes)
+                    if strays[label]?.contains(p.path) != true { strays[label, default: []].append(p.path) }
+                }
             }
             guard let k = placed.first else {
                 say(.plain("Every sound is kept", "Drop \(first.title) on the key it should replace."), for: 6); return
             }
             let missed = urls.count - placed.count
             change(to: next, named: placed.count == 1 ? "Place Sound" : "Place Sounds", style: .swap) { [self] in
-                strike(k)
+                strike(k, isPlayed: false)
                 if missed > 0 { say(.plain("\(placed.count) of \(urls.count) placed", unread == missed ? "\(missed == 1 ? "The other is not a sound" : "The rest are not sounds") this Mac can read." : unread > 0 ? "\(unread) could not be read, and there was no free key for the others." : "There was no free key for the rest."), for: 6) }
             }
         }
@@ -531,32 +537,37 @@ import Workshop
         }
     }
 
-    func openWorkOrder(_ url: URL, alone: Bool = true) {
+    func openWorkOrder(_ url: URL, alone: Bool = true, ticket given: Int? = nil) {
+        let mine = given ?? ticket()
         // Until the search is over there is nothing to rebuild it from.
-        if isOpening, !isReady { waiting.append { [weak self] in self?.openWorkOrder(url, alone: alone) }; return }
-        let mine = ticket()
+        if isOpening, !isReady || library.phase != .ready { waiting.append { [weak self] in self?.openWorkOrder(url, alone: alone, ticket: mine) }; return }
         Task {
             do {
                 let data = try await Task.detached { try Data(contentsOf: url) }.value
                 let order = try WorkOrder.decode(data)
                 // A sound dropped from a folder is in no catalogue, but it may still be where it was.
                 let known = Set((library.parts + kit.parts.compactMap { $0 }).map(\.path))
-                var strays = kit.parts.compactMap { $0 }
+                var found = kit.parts.compactMap { $0 }
                 for spec in order.parts.compactMap({ $0 }) where !known.contains(spec.path) {
-                    guard let path = spec.path.hasPrefix("/") ? spec.path : loose[Self.label(spec.file, spec.bytes)] else { continue }
-                    if let p = await library.read(URL(fileURLWithPath: path)), p.bytes == spec.bytes { strays.append(p) }
+                    for path in spec.path.hasPrefix("/") ? [spec.path] : strays[Self.label(spec.file, spec.bytes)] ?? [] where !found.contains(where: { $0.path == path }) {
+                        if let p = await library.read(URL(fileURLWithPath: path)), p.bytes == spec.bytes { found.append(p) }
+                    }
                 }
-                let r = try order.rebuild(from: library.pool(nil) + library.parts + strays)
+                let r = try order.rebuild(from: library.pool(nil) + library.parts + found)
                 let source = order.scope.flatMap { name in library.shelves.first { $0.source.name == name }?.source }
                 // Only a file that turned out to be good may push anything else aside.
-                guard mine > settled else { return }
+                guard mine > settled else {
+                    // It had to wait for the search, so its owner may be wondering.
+                    if given != nil { say(.plain(url.deletingPathExtension().lastPathComponent, "Something else was asked for since. Open it again to play it."), for: 6) }
+                    return
+                }
                 settled = mine
                 change(to: State(kit: r.kit, groove: order.groove, scope: r.replaced == 0 ? source : nil), named: "Open Work Order", style: .firstDrop)
                 NSDocumentController.shared.noteNewRecentDocumentURL(url)
                 let name = url.deletingPathExtension().lastPathComponent
                 let sounds = r.replaced == 0 ? "All of its sounds were on this Mac."
                     : "\(r.matched) of its sounds were on this Mac. \(r.replaced) were replaced by the nearest thing."
-                say(.plain(name, alone ? sounds : "Only one work order can be open. " + sounds), for: 8)
+                say(.plain(name, alone ? sounds : "Only this one was opened. " + sounds), for: 8)
             } catch let e as WorkOrder.Failure {
                 say(.problem(url.lastPathComponent, [e.errorDescription, e.recoverySuggestion].compactMap { $0 }.joined(separator: " ")), for: 9)
             } catch {
@@ -808,13 +819,13 @@ import Workshop
     func rememberNow() { if let stateStore, isReady { remember(at: stateStore) } }
     private func remember(at url: URL) {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let d = try? JSONEncoder().encode(Saved(kit: kit, groove: groove, scope: scope, practice: practice, loose: loose)) { try? d.write(to: url, options: .atomic) }
+        if let d = try? JSONEncoder().encode(Saved(kit: kit, groove: groove, scope: scope, practice: practice, strays: strays)) { try? d.write(to: url, options: .atomic) }
     }
     private func loadState() -> State? {
         guard let stateStore, let d = try? Data(contentsOf: stateStore), let s = try? JSONDecoder().decode(Saved.self, from: d),
               s.groove.isValid, s.kit.parts.count == keyCount else { return nil }
         practice = max(0, s.practice ?? 0)
-        loose = s.loose ?? [:]
+        strays = s.strays ?? [:]
         return State(kit: s.kit, groove: s.groove, scope: s.scope)
     }
 }

@@ -25,8 +25,9 @@ Newest last.
 13. **Dropped the brass collar for kept sounds.** Gold already means "tones". The clamp is black or white.
 14. **Found sounds are tried in the wells during the first search.** The wait became the introduction. It is skipped with
     Reduce Motion.
-15. **Copies differ.** When one sound sits on several keys, each copy steps up in pitch and its disc is smaller, as a
-    real one would be. Four sounds from Mail then make an instrument, not four sounds repeated ten times.
+15. **Copies differ.** When one sound sits on several keys, each copy steps up in pitch and carries punch marks: one on the
+    second, two on the third. At first the copies were smaller, but size means loudness everywhere else, and a designer read
+    them as quieter. Four sounds from Mail still make an instrument, not four sounds repeated ten times.
 16. **A disc wherever a sound appears**: bench, catalogue, held sound, help. The round 3 review found that the idea stopped
     at the edge of the bench, and it was right.
 17. **The machine explains itself one line at a time**, at the moment it matters, about 120 strikes long in all, then never
@@ -45,3 +46,9 @@ Newest last.
     show it to a friend that week. The first ten seconds are the strongest part. The honest limit is the second week: it holds
     people who like making loops, and is a party trick for the rest. Work orders, one-app kits and new sounds turning up after
     installs are the reasons to come back. Nothing pointed to a better idea, so it was polished rather than redesigned.
+26. **Old discs drop down the hole.** They used to be lifted out, which took them over the letters and needed them to fade.
+    Going down needs neither: they stay solid, and the way out is the hole they sat in.
+27. **New means new.** New Sounds leaves out everything just heard, including the same recording under another name. Pure
+    chance gave two familiar keys a press, and that looked like a fault.
+28. **Only a request that succeeds may win.** Dropping, opening and choosing overlap when somebody is quick. Each gets a
+    number, and the newest one that works out decides.
