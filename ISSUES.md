@@ -350,3 +350,13 @@ Two captures of this round were taken while the Mac stood still for ten seconds.
 | 210 | A catalogue from before 202 kept its wrong lengths | It is made anew once | By reading |
 | 211 | "Try 30 new sounds" placed twelve and forgot the rest | It offers twelve, and then the others | Test |
 | 212 | Of two work orders opened together at launch the last won without a word; in a running app the first wins and says so | The same in both | Test |
+
+## Round 13
+
+First-time user: nothing blocking or annoying. Designer: nothing embarrassing. Measured: 118.1 frames a second under abuse; memory over 480 New Sounds
+peaks at 661 MB while a catalogue from an older version is made anew, then levels off at 471, 480, 487 MB, and is 191 MB at rest.
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 213 | The headline's total and the catalogue's did not add up: one counts different sounds, the other what each app carries | "2,039 different sounds" | Seen |
+| 214 | A last line of one word in Help | Shorter sentence | Seen |

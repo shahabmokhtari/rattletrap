@@ -177,7 +177,7 @@ struct Nameplate: View {
         if lib.count < keyCount {
             return Words(title: "Press any key", line: "\(lib.count == 1 ? "One sound was" : "\(lib.count) sounds were") hiding in \(places), so every key has a relative of \(lib.count == 1 ? "it" : "one").")
         }
-        return Words(title: "Press any key", line: "\(lib.count.formatted()) sounds were hiding in \(places) on this Mac. Forty of them are under your fingers.",
+        return Words(title: "Press any key", line: "\(lib.count.formatted()) different sounds were hiding in \(places) on this Mac. Forty of them are under your fingers.",
                      short: "Forty of \(lib.count.formatted()) hidden sounds are under your fingers.")
     }
 
