@@ -47,6 +47,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.music
+        # On Apple silicon never run the Intel half: macOS would warn that the app needs an update.
+        LSRequiresNativeExecution: true
         NSHumanReadableCopyright: Every sound belongs to whoever made it.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Work Order

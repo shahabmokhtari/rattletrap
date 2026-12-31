@@ -494,3 +494,9 @@ Captures studied in both looks: nothing to fix. The hunter compared the screen w
 relaunches: no bug of any size. All 46 core and 138 app tests pass. Measured: 116.9 frames a second and 466 MB under abuse; shortcuts and the work order round trip pass; no crash.
 
 One thing was seen once and never again: with the Mac at several hundred times its normal load, Command-F did not put the caret into the search field. 45 more tries did not bring it back.
+
+## After release preparation
+
+| # | Issue | Fix | Checked |
+|---|---|---|---|
+| 266 | macOS warned that the app "will not open in macOS 28". The app has an Apple silicon half, but its Intel half had been started once under Rosetta as a test, the only such start found | `LSRequiresNativeExecution`: an Apple silicon Mac never runs the Intel half. Intel Macs are not affected | Started normally and with `open --arch x86_64`: ARM64 both times |

@@ -49,6 +49,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.music</string>
+	<key>LSRequiresNativeExecution</key>
+	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Every sound belongs to whoever made it.</string>
 	<key>UTExportedTypeDeclarations</key>
